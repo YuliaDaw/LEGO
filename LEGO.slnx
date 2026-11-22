@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="LEGO.Backend/LEGO.Backend.csproj" />
   <Project Path="LEGO.Frontend.Consola/LEGO.Frontend.Consola.csproj" />
+  <Project Path="LEGO.McpServer/LEGO.McpServer.csproj" Id="91851576-7a2f-4a13-b01f-0e02081f9909" />
   <Project Path="LEGO.Modelo/LEGO.Modelo.csproj" />
   <Project Path="LEGO.Repositorio/LEGO.Repositorio.csproj" />
 </Solution>

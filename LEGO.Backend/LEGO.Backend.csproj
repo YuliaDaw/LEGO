@@ -1,15 +1,16 @@
+﻿
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <InvariantGlobalization>true</InvariantGlobalization>
-    <PublishAot>true</PublishAot>
+    <PublishAot>false</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -18,8 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-	<Content Include="..\LEGO.Repositorio\Datos\*.csv"
-				Link="Datos\%(Filename)%(Extension)"
-				CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\LEGO.Repositorio\Datos\*.csv" Link="Datos\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
 </Project>
