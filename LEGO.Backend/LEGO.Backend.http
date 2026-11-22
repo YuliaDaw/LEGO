@@ -1,0 +1,11 @@
+@LEGO.Backend_HostAddress = http://localhost:5199
+
+GET {{LEGO.Backend_HostAddress}}/todos/
+Accept: application/json
+
+###
+
+GET {{LEGO.Backend_HostAddress}}/todos/1
+Accept: application/json
+
+###

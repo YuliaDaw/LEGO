@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<PublishAot>false</PublishAot>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.OpenApi"
+						  Version="10.0.12" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\LEGO.Modelo\LEGO.Modelo.csproj" />
+		<ProjectReference Include="..\LEGO.Repositorio\LEGO.Repositorio.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="..\LEGO.Repositorio\Datos\*.csv"
+				 Link="Datos\%(Filename)%(Extension)"
+				 CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+</Project>

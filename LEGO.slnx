@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="LEGO.Backend/LEGO.Backend.csproj" />
+  <Project Path="LEGO.Frontend.Consola/LEGO.Frontend.Consola.csproj" />
+  <Project Path="LEGO.Modelo/LEGO.Modelo.csproj" />
+  <Project Path="LEGO.Repositorio/LEGO.Repositorio.csproj" />
+</Solution>

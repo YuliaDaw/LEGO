@@ -1,0 +1,17 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Compilación .NET
+**/bin/
+**/obj/
+
+# Archivos temporales
+*.log
+*.tmp
+
+# Configuración local y secretos
+.env
+.env.*
+**/appsettings.Development.json
