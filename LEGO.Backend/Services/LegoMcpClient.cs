@@ -111,4 +111,64 @@ public class LegoMcpClient
                 .OfType<TextContentBlock>()
                 .Select(c => c.Text));
     }
+
+
+    // ==========================================
+    // EJECUTAR CUALQUIER HERRAMIENTA MCP
+    // PARA EL CHATBOT LEGO
+    // ==========================================
+
+    public async Task<string> EjecutarHerramientaAsync(
+        string nombreHerramienta,
+        Dictionary<string, object?> argumentos)
+    {
+        // Solo permitimos herramientas LEGO conocidas.
+        // No se permite ejecutar nombres arbitrarios.
+        string[] herramientasPermitidas =
+        {
+            "buscar_sets_lego",
+            "obtener_set_lego",
+            "obtener_temas_lego",
+            "buscar_sets_por_anio",
+            "buscar_sets_por_tema",
+            "estadisticas_lego"
+        };
+
+        if (!herramientasPermitidas.Contains(
+            nombreHerramienta,
+            StringComparer.Ordinal))
+        {
+            throw new ArgumentException(
+                "Herramienta MCP no permitida: " +
+                nombreHerramienta);
+        }
+
+        await using var cliente = await ConectarAsync();
+
+        var resultado = await cliente.CallToolAsync(
+            nombreHerramienta,
+            argumentos);
+
+
+        if (resultado.IsError == true)
+        {
+            string detalleError = string.Join(
+                "\n",
+                resultado.Content
+                    .OfType<TextContentBlock>()
+                    .Select(c => c.Text));
+
+            throw new InvalidOperationException(
+                $"Error al ejecutar MCP: {nombreHerramienta}. " +
+                $"Detalle: {detalleError}");
+        }
+
+
+        return string.Join(
+            "\n",
+            resultado.Content
+                .OfType<TextContentBlock>()
+                .Select(c => c.Text));
+    }
+
 }

@@ -1,6 +1,8 @@
 <Solution>
   <Project Path="LEGO.Backend/LEGO.Backend.csproj" />
   <Project Path="LEGO.Frontend.Consola/LEGO.Frontend.Consola.csproj" />
+  <Project Path="LEGO.Frontend.WPF/LEGO.Frontend.WPF.csproj" Id="12ea1374-23bf-4d96-adbc-b8f75ef50435" />
+  <Project Path="LEGO.Importador/LEGO.Importador.csproj" Id="21841e3e-1c05-403b-bfe2-fb98c7a440dc" />
   <Project Path="LEGO.McpServer/LEGO.McpServer.csproj" Id="91851576-7a2f-4a13-b01f-0e02081f9909" />
   <Project Path="LEGO.Modelo/LEGO.Modelo.csproj" />
   <Project Path="LEGO.Repositorio/LEGO.Repositorio.csproj" />
