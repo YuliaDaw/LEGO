@@ -14,8 +14,118 @@
 
     <Window.Resources>
 
+        <!-- ESTILOS GLOBALES: todos los botones con esquinas redondeadas -->
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#E5E9F0"/>
+            <Setter Property="Foreground" Value="#172033"/>
+            <Setter Property="BorderBrush" Value="#CAD2DE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BordeRedondeado"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="9"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter ContentSource="Content"
+                                              RecognizesAccessKey="True"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BordeRedondeado" Property="Opacity" Value="0.92"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BordeRedondeado" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BordeRedondeado" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ESTILO GLOBAL DE CAMPOS DE TEXTO -->
+        <Style TargetType="TextBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#172033"/>
+            <Setter Property="BorderBrush" Value="#B9C2D1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="BordeCampo"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="BordeCampo" Property="BorderBrush" Value="#4985F5"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BordeCampo" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ESTILO GLOBAL DE CAMPOS DE CONTRASEÑA -->
+        <Style TargetType="PasswordBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#172033"/>
+            <Setter Property="BorderBrush" Value="#B9C2D1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="BordePassword"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="BordePassword" Property="BorderBrush" Value="#4985F5"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BordePassword" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="BotonPrincipal"
-               TargetType="Button">
+               TargetType="Button"
+               BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="#F4C430"/>
             <Setter Property="Foreground" Value="#172033"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -25,7 +135,8 @@
         </Style>
 
         <Style x:Key="BotonSecundario"
-               TargetType="Button">
+               TargetType="Button"
+               BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="#E5E9F0"/>
             <Setter Property="Foreground" Value="#172033"/>
             <Setter Property="Padding" Value="18,10"/>
@@ -51,33 +162,71 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel>
-                        <TextBlock
-                        Text="LEGO EXPLORER"
-                        FontSize="30"
-                        FontWeight="Bold"
-                        Foreground="#F4C430"/>
-
-                        <TextBlock
-                        Text="Catálogo de sets LEGO"
-                        FontSize="14"
-                        Foreground="White"/>
+                        <!-- Logotipo amarillo de ladrillo LEGO junto al nombre -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="50" Height="46" Margin="0,0,12,0">
+                                <!-- Tetones del ladrillo -->
+                                <Border Width="13" Height="9"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Margin="8,1,0,0" CornerRadius="3,3,0,0"
+                                        Background="#F4C430"/>
+                                <Border Width="13" Height="9"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Margin="0,1,8,0" CornerRadius="3,3,0,0"
+                                        Background="#F4C430"/>
+                                <!-- Cuerpo amarillo y detalles oscuros -->
+                                <Border Margin="2,9,2,2" CornerRadius="6"
+                                        Background="#F4C430"
+                                        BorderBrush="#D9A900" BorderThickness="1">
+                                    <Grid>
+                                        <Ellipse Width="7" Height="7" Fill="#172033"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                 Margin="11,0,0,0"/>
+                                        <Ellipse Width="7" Height="7" Fill="#172033"
+                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                 Margin="0,0,11,0"/>
+                                        <Border Width="13" Height="3" CornerRadius="2"
+                                                Background="#172033"
+                                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                Margin="0,0,0,8"/>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="LEGO EXPLORER"
+                                       FontSize="30" FontWeight="Bold"
+                                       Foreground="#F4C430"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="Catálogo de sets LEGO"
+                                   FontSize="14" Foreground="White"/>
                     </StackPanel>
 
                     <StackPanel
                     Grid.Column="1"
                     VerticalAlignment="Center">
 
-                        <Button x:Name="BtnAsistenteLegoIA"
-                                Content="Asistente Lego IA"
-                                Style="{StaticResource BotonPrincipal}"
-                                Margin="0,0,0,10"
-                                Click="BtnAbrirChat_Click"/>
-
-                        <TextBlock
-                        Text="REBRICKABLE"
-                        Foreground="#F4C430"
-                        FontWeight="Bold"
-                        HorizontalAlignment="Right"/>
+                        <!-- ACCESO DE USUARIOS: se conservan los controles existentes -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10">
+                            <TextBlock x:Name="TxtUsuarioConectado"
+                                       Text="Invitado"
+                                       Foreground="White"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+                            <Button x:Name="BtnLogin"
+                                    Content="INICIAR SESIÓN"
+                                    Style="{StaticResource BotonSecundario}"
+                                    Margin="0,0,8,0"
+                                    Click="BtnAbrirLogin_Click"/>
+                            <Button x:Name="BtnRegistro"
+                                    Content="REGISTRARSE"
+                                    Style="{StaticResource BotonPrincipal}"
+                                    Click="BtnAbrirRegistro_Click"/>
+                            <Button x:Name="BtnLogout"
+                                    Content="CERRAR SESIÓN"
+                                    Style="{StaticResource BotonSecundario}"
+                                    Visibility="Collapsed"
+                                    Click="BtnCerrarSesion_Click"/>
+                        </StackPanel>
 
                         <TextBlock
                         Text="24 sets por página"
@@ -141,7 +290,7 @@
                         x:Name="TxtAnio"
                         Width="90"
                         Height="32"
-                        Padding="8,4"
+                        Padding="8,2"
                         Margin="10,0,20,0"
                         VerticalContentAlignment="Center"/>
 
@@ -154,7 +303,7 @@
                         x:Name="TxtMinPiezas"
                         Width="110"
                         Height="32"
-                        Padding="8,4"
+                        Padding="8,2"
                         Margin="10,0,20,0"
                         VerticalContentAlignment="Center"/>
 
@@ -329,6 +478,93 @@
 
         </DockPanel>
 
+
+        <!-- LEGO BOT: botón flotante fijo abajo a la derecha, encima del paginador -->
+        <Button x:Name="BtnAsistenteLegoIA"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Width="170"
+                Height="54"
+                Margin="0,0,35,86"
+                Background="#F4C430"
+                Foreground="#172033"
+                BorderBrush="#D9A900"
+                BorderThickness="1"
+                Cursor="Hand"
+                ToolTip="Abrir Lego Bot"
+                Click="BtnAbrirChat_Click"
+                Panel.ZIndex="50">
+            <!-- Sombra suave para destacar el botón flotante -->
+            <Button.Effect>
+                <DropShadowEffect Color="#172033"
+                                  BlurRadius="18"
+                                  ShadowDepth="4"
+                                  Opacity="0.35"
+                                  Direction="270"/>
+            </Button.Effect>
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="BordeBot"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="13"
+                            Padding="11,7">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="BordeBot" Property="Background" Value="#FFDA47"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="BordeBot" Property="Background" Value="#E5B320"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Icono tipo ladrillo LEGO con cara de robot (vectorial, sin imágenes) -->
+                <Grid Width="29" Height="30" Margin="0,0,9,0">
+                    <Border Width="10" Height="6"
+                            Margin="-12,0,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="#172033"
+                            CornerRadius="2,2,0,0"/>
+                    <Border Width="10" Height="6"
+                            Margin="12,0,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="#172033"
+                            CornerRadius="2,2,0,0"/>
+                    <Border Width="28" Height="23"
+                            Margin="0,5,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="#FFE36B"
+                            BorderBrush="#172033"
+                            BorderThickness="2"
+                            CornerRadius="4">
+                        <Grid>
+                            <Ellipse Width="4" Height="4" Fill="#172033"
+                                     HorizontalAlignment="Left" VerticalAlignment="Top"
+                                     Margin="5,6,0,0"/>
+                            <Ellipse Width="4" Height="4" Fill="#172033"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                     Margin="0,6,5,0"/>
+                            <Border Width="10" Height="2" Background="#172033"
+                                    CornerRadius="1" HorizontalAlignment="Center"
+                                    VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <TextBlock Text="Lego Bot"
+                           VerticalAlignment="Center"
+                           FontWeight="Bold"
+                           FontSize="15"/>
+            </StackPanel>
+        </Button>
 
         <!-- POPUP DE DETALLE LEGO -->
         <Grid x:Name="OverlayDetalle"
@@ -700,7 +936,7 @@
                                      Grid.Column="0"
                                      MinHeight="42"
                                      MaxHeight="100"
-                                     Padding="12,9"
+                                     Padding="12,4"
                                      FontSize="14"
                                      VerticalContentAlignment="Center"
                                      TextWrapping="Wrap"
@@ -715,6 +951,99 @@
                                     Click="BtnEnviarChat_Click"/>
                         </Grid>
                     </Border>
+                </Grid>
+            </Border>
+        </Grid>
+        <!-- AUTENTICACIÓN: panel independiente del catálogo, detalle y chat -->
+        <Grid x:Name="OverlayAutenticacion"
+              Visibility="Collapsed"
+              Background="#B9000000"
+              Panel.ZIndex="120">
+            <Border Width="460"
+                    MaxWidth="460"
+                    MaxHeight="700"
+                    Margin="18"
+                    Background="White"
+                    CornerRadius="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#172033"
+                            CornerRadius="15,15,0,0" Padding="22,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="TxtTituloAutenticacion"
+                                       Text="Iniciar sesión"
+                                       FontSize="22"
+                                       FontWeight="Bold"
+                                       Foreground="#F4C430"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="✕"
+                                    Width="38" Height="38"
+                                    Background="#344054"
+                                    Foreground="White"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="BtnCerrarAutenticacion_Click"/>
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="28,22,28,24">
+                            <!-- Formulario de login -->
+                            <StackPanel x:Name="PanelLogin">
+                                <TextBlock Text="Usuario o correo electrónico" FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtLoginIdentificador"
+                                         Height="44" Padding="10,3" Margin="0,7,0,16"/>
+                                <TextBlock Text="Contraseña" FontWeight="SemiBold"/>
+                                <PasswordBox x:Name="PwdLogin"
+                                             Height="44" Padding="10,3" Margin="0,7,0,18"/>
+                                <Button x:Name="BtnConfirmarLogin"
+                                        Content="INICIAR SESIÓN"
+                                        Style="{StaticResource BotonPrincipal}"
+                                        Click="BtnConfirmarLogin_Click"/>
+                                <Button Content="¿No tienes cuenta? Regístrate"
+                                        Margin="0,12,0,0"
+                                        Style="{StaticResource BotonSecundario}"
+                                        Click="BtnAbrirRegistro_Click"/>
+                            </StackPanel>
+                            <!-- Formulario de registro -->
+                            <StackPanel x:Name="PanelRegistro" Visibility="Collapsed">
+                                <TextBlock Text="Nombre de usuario" FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtRegistroUsuario"
+                                         Height="44" Padding="10,3" Margin="0,7,0,14"/>
+                                <TextBlock Text="Correo electrónico" FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtRegistroEmail"
+                                         Height="44" Padding="10,3" Margin="0,7,0,14"/>
+                                <TextBlock Text="Contraseña (exactamente 6 caracteres)"
+                                           FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <PasswordBox x:Name="PwdRegistro"
+                                             Height="44" Padding="10,3" Margin="0,7,0,14"/>
+                                <TextBlock Text="Repite la contraseña" FontWeight="SemiBold"/>
+                                <PasswordBox x:Name="PwdRegistroConfirmacion"
+                                             Height="44" Padding="10,3" Margin="0,7,0,18"/>
+                                <Button x:Name="BtnConfirmarRegistro"
+                                        Content="CREAR CUENTA"
+                                        Style="{StaticResource BotonPrincipal}"
+                                        Click="BtnConfirmarRegistro_Click"/>
+                                <Button Content="Ya tengo cuenta: iniciar sesión"
+                                        Margin="0,12,0,0"
+                                        Style="{StaticResource BotonSecundario}"
+                                        Click="BtnAbrirLogin_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtErrorAutenticacion"
+                                       TextWrapping="Wrap"
+                                       Foreground="#A12622"
+                                       Margin="0,15,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
             </Border>
         </Grid>

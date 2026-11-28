@@ -3,6 +3,8 @@ using LEGO.Modelo;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Net;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 
@@ -12,6 +14,9 @@ public partial class MainWindow : Window
 {
     private readonly HttpClient _httpClient;
     private readonly HttpClient _httpClientChat;
+    private readonly HttpClient _httpClientUsuarios;
+    private readonly HttpClientHandler _handlerUsuarios;
+    private bool _autenticacionEnCurso;
     private bool _chatEnviando = false;
 
     private const string ApiUrl = "http://localhost:5199";
@@ -46,6 +51,19 @@ public partial class MainWindow : Window
         {
             BaseAddress = new Uri(ApiUrl),
             Timeout = TimeSpan.FromMinutes(3)
+        };
+
+        // Conserva la cookie de autenticación entre peticiones
+        // en la misma ejecución de WPF.
+        _handlerUsuarios = new HttpClientHandler
+        {
+            UseCookies = true,
+            CookieContainer = new CookieContainer()
+        };
+        _httpClientUsuarios = new HttpClient(_handlerUsuarios)
+        {
+            BaseAddress = new Uri(ApiUrl),
+            Timeout = TimeSpan.FromSeconds(30)
         };
 
         TxtEstado.Text = "Preparando catálogo LEGO...";
@@ -348,6 +366,14 @@ public partial class MainWindow : Window
         KeyEventArgs e)
     {
         if (e.Key == Key.Escape &&
+            OverlayAutenticacion.Visibility == Visibility.Visible)
+        {
+            BtnCerrarAutenticacion_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape &&
             OverlayChat.Visibility == Visibility.Visible)
         {
             BtnCerrarChat_Click(sender, new RoutedEventArgs());
@@ -410,6 +436,230 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    // ======================================
+    // USUARIOS: INICIAR SESIÓN Y REGISTRO
+    // ======================================
+
+    // ======================================
+    // MENSAJES DE AUTENTICACIÓN
+    // Verde: éxito. Rojo: error. Gris: progreso.
+    // ======================================
+
+    private void MostrarMensajeAutenticacion(
+        string mensaje,
+        System.Windows.Media.Brush? color = null)
+    {
+        TxtErrorAutenticacion.Text = mensaje;
+        TxtErrorAutenticacion.Foreground =
+            color ?? System.Windows.Media.Brushes.Firebrick;
+    }
+
+    private void BtnAbrirLogin_Click(object sender, RoutedEventArgs e)
+    {
+        TxtTituloAutenticacion.Text = "Iniciar sesión";
+        PanelLogin.Visibility = Visibility.Visible;
+        PanelRegistro.Visibility = Visibility.Collapsed;
+        MostrarMensajeAutenticacion("");
+        OverlayAutenticacion.Visibility = Visibility.Visible;
+        TxtLoginIdentificador.Focus();
+    }
+
+    private void BtnAbrirRegistro_Click(object sender, RoutedEventArgs e)
+    {
+        TxtTituloAutenticacion.Text = "Crear cuenta";
+        PanelLogin.Visibility = Visibility.Collapsed;
+        PanelRegistro.Visibility = Visibility.Visible;
+        MostrarMensajeAutenticacion("");
+        TxtRegistroUsuario.Clear();
+        TxtRegistroEmail.Clear();
+        PwdRegistro.Clear();
+        PwdRegistroConfirmacion.Clear();
+        OverlayAutenticacion.Visibility = Visibility.Visible;
+        TxtRegistroUsuario.Focus();
+    }
+
+    private void BtnCerrarAutenticacion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_autenticacionEnCurso)
+            return;
+
+        OverlayAutenticacion.Visibility = Visibility.Collapsed;
+        PwdLogin.Clear();
+        PwdRegistro.Clear();
+        PwdRegistroConfirmacion.Clear();
+        MostrarMensajeAutenticacion("");
+    }
+
+    private async void BtnConfirmarLogin_Click(object sender, RoutedEventArgs e)
+    {
+        if (_autenticacionEnCurso)
+            return;
+
+        string identificador = TxtLoginIdentificador.Text.Trim();
+        string password = PwdLogin.Password;
+
+        if (string.IsNullOrWhiteSpace(identificador) ||
+            string.IsNullOrEmpty(password))
+        {
+            MostrarMensajeAutenticacion("Introduce usuario/correo y contraseña.");
+            return;
+        }
+
+        _autenticacionEnCurso = true;
+        BtnConfirmarLogin.IsEnabled = false;
+        MostrarMensajeAutenticacion("Comprobando credenciales...", System.Windows.Media.Brushes.DimGray);
+
+        try
+        {
+            using var respuesta = await _httpClientUsuarios.PostAsJsonAsync(
+                "/api/usuarios/login", new { identificador, password });
+
+            if (!respuesta.IsSuccessStatusCode)
+            {
+                MostrarMensajeAutenticacion(respuesta.StatusCode ==
+                    HttpStatusCode.Unauthorized
+                    ? "Usuario o contraseña incorrectos."
+                    : await LeerErrorUsuariosAsync(respuesta));
+                return;
+            }
+
+            var datos = await respuesta.Content
+                .ReadFromJsonAsync<RespuestaLoginUsuario>();
+
+            if (datos?.Usuario == null)
+                throw new InvalidOperationException("El Backend no devolvió el usuario.");
+
+            TxtUsuarioConectado.Text = $"Hola, {datos.Usuario.NombreUsuario.ToUpperInvariant()}";
+            BtnLogin.Visibility = Visibility.Collapsed;
+            BtnRegistro.Visibility = Visibility.Collapsed;
+            BtnLogout.Visibility = Visibility.Visible;
+            MostrarMensajeAutenticacion("");
+            OverlayAutenticacion.Visibility = Visibility.Collapsed;
+            PwdLogin.Clear();
+            PwdRegistro.Clear();
+            PwdRegistroConfirmacion.Clear();
+        }
+        catch (Exception ex)
+        {
+            MostrarMensajeAutenticacion("No se pudo iniciar sesión: " + ex.Message);
+        }
+        finally
+        {
+            _autenticacionEnCurso = false;
+            BtnConfirmarLogin.IsEnabled = true;
+        }
+    }
+
+    private async void BtnConfirmarRegistro_Click(object sender, RoutedEventArgs e)
+    {
+        if (_autenticacionEnCurso)
+            return;
+
+        string nombreUsuario = TxtRegistroUsuario.Text.Trim();
+        string email = TxtRegistroEmail.Text.Trim();
+        string password = PwdRegistro.Password;
+        string confirmacion = PwdRegistroConfirmacion.Password;
+
+        if (string.IsNullOrWhiteSpace(nombreUsuario) ||
+            string.IsNullOrWhiteSpace(email))
+        {
+            MostrarMensajeAutenticacion("Introduce nombre y correo electrónico.");
+            return;
+        }
+        if (password.Length != 6)
+        {
+            MostrarMensajeAutenticacion("La contraseña debe tener exactamente 6 caracteres.");
+            return;
+        }
+        if (password != confirmacion)
+        {
+            MostrarMensajeAutenticacion("Las contraseñas no coinciden.");
+            return;
+        }
+
+        _autenticacionEnCurso = true;
+        BtnConfirmarRegistro.IsEnabled = false;
+        MostrarMensajeAutenticacion("Creando cuenta...", System.Windows.Media.Brushes.DimGray);
+
+        try
+        {
+            using var respuesta = await _httpClientUsuarios.PostAsJsonAsync(
+                "/api/usuarios/registro", new { nombreUsuario, email, password });
+
+            if (!respuesta.IsSuccessStatusCode)
+            {
+                MostrarMensajeAutenticacion(await LeerErrorUsuariosAsync(respuesta));
+                return;
+            }
+
+            TxtLoginIdentificador.Text = nombreUsuario;
+            TxtRegistroUsuario.Clear();
+            TxtRegistroEmail.Clear();
+            PwdLogin.Clear();
+            PwdRegistro.Clear();
+            PwdRegistroConfirmacion.Clear();
+            PanelRegistro.Visibility = Visibility.Collapsed;
+            PanelLogin.Visibility = Visibility.Visible;
+            TxtTituloAutenticacion.Text = "Iniciar sesión";
+            MostrarMensajeAutenticacion("Cuenta creada correctamente. Inicia sesión con tu contraseña.", System.Windows.Media.Brushes.ForestGreen);
+            TxtLoginIdentificador.Focus();
+        }
+        catch (Exception ex)
+        {
+            MostrarMensajeAutenticacion("No se pudo registrar: " + ex.Message);
+        }
+        finally
+        {
+            _autenticacionEnCurso = false;
+            BtnConfirmarRegistro.IsEnabled = true;
+        }
+    }
+
+    private async void BtnCerrarSesion_Click(object sender, RoutedEventArgs e)
+    {
+        BtnLogout.IsEnabled = false;
+
+        try
+        {
+            using var respuesta = await _httpClientUsuarios.PostAsync(
+                "/api/usuarios/logout", null);
+            respuesta.EnsureSuccessStatusCode();
+
+            TxtUsuarioConectado.Text = "Invitado";
+            BtnLogin.Visibility = Visibility.Visible;
+            BtnRegistro.Visibility = Visibility.Visible;
+            BtnLogout.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("No se pudo cerrar sesión: " + ex.Message,
+                "LEGO Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            BtnLogout.IsEnabled = true;
+        }
+    }
+
+    private static async Task<string> LeerErrorUsuariosAsync(
+        HttpResponseMessage respuesta)
+    {
+        try
+        {
+            using var documento = JsonDocument.Parse(
+                await respuesta.Content.ReadAsStringAsync());
+
+            if (documento.RootElement.TryGetProperty("mensaje", out var mensaje))
+                return mensaje.GetString() ?? "Error en usuarios.";
+        }
+        catch (JsonException)
+        {
+            // La respuesta puede ser un ProblemDetails u otro formato.
+        }
+
+        return $"Error HTTP {(int)respuesta.StatusCode} al consultar usuarios.";
     }
 
     // ======================================
@@ -527,6 +777,8 @@ public partial class MainWindow : Window
     {
         _httpClient.Dispose();
         _httpClientChat.Dispose();
+        _httpClientUsuarios.Dispose();
+        _handlerUsuarios.Dispose();
         base.OnClosed(e);
     }
 }
@@ -555,4 +807,21 @@ public class RespuestaPaginada
 public class RespuestaChat
 {
     public string Respuesta { get; set; } = "";
+}
+
+// ==========================================
+// LOGIN DE USUARIOS (RESPUESTA DEL BACKEND)
+// ==========================================
+public class RespuestaLoginUsuario
+{
+    public string Mensaje { get; set; } = "";
+    public UsuarioAutenticado? Usuario { get; set; }
+}
+
+public class UsuarioAutenticado
+{
+    public long Id { get; set; }
+    public string NombreUsuario { get; set; } = "";
+    public string Email { get; set; } = "";
+    public bool Activo { get; set; }
 }

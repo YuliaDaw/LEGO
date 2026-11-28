@@ -1,9 +1,15 @@
-
 using MySqlConnector;
 using LEGO.Repositorio;
 using LEGO.Backend.Services;
 using LEGO.Modelo;
 using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Identity;
+using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
+
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,12 +37,74 @@ builder.Services.AddSingleton<LegoMcpClient>();
 builder.Services.AddSingleton<RepositorioLegoMySql>();
 
 // ==========================================
+// REPOSITORIO DE USUARIOS
+// ==========================================
+
+builder.Services.AddSingleton<RepositorioUsuariosMySql>();
+
+// Hash seguro de contraseñas (ASP.NET Core Identity / PBKDF2)
+builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+
+
+// ==========================================
+// AUTENTICACIÓN Y SESIONES DE USUARIO
+// ==========================================
+
+builder.Services
+    .AddAuthentication(
+        CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "LEGOExplorer.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+
+        // Duración de la sesión: 8 horas
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+
+        // Renovar la sesión mientras se utiliza
+        options.SlidingExpiration = true;
+
+        // La aplicación local usa HTTP.
+        // En producción se exigirá HTTPS.
+        options.Cookie.SecurePolicy =
+            CookieSecurePolicy.SameAsRequest;
+
+        // Devolver 401/403 en lugar de redirigir
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode =
+                StatusCodes.Status401Unauthorized;
+
+            return Task.CompletedTask;
+        };
+
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
+
+            return Task.CompletedTask;
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+
+// ==========================================
 // CHATBOT - LM STUDIO
 // ==========================================
 
 builder.Services.AddHttpClient<LegoChatService>();
 
 var app = builder.Build();
+
+// ==========================================
+// ACTIVAR AUTENTICACIÓN
+// ==========================================
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // ==========================================
 // PÁGINA PRINCIPAL
@@ -537,6 +605,220 @@ app.MapGet("/api/mysql/sets/filtrar", async (
 
 
 // ==========================================
+// USUARIOS - REGISTRO
+// ==========================================
+
+app.MapPost("/api/usuarios/registro", async (
+    RegistroUsuarioSolicitud solicitud,
+    RepositorioUsuariosMySql usuarios,
+    IPasswordHasher<Usuario> hasher) =>
+{
+    if (solicitud is null ||
+        string.IsNullOrWhiteSpace(solicitud.NombreUsuario) ||
+        string.IsNullOrWhiteSpace(solicitud.Email) ||
+        string.IsNullOrEmpty(solicitud.Password))
+    {
+        return Results.BadRequest(new
+        {
+            mensaje = "Nombre de usuario, email y contraseña son obligatorios."
+        });
+    }
+
+    string nombre = solicitud.NombreUsuario.Trim();
+    string email = solicitud.Email.Trim().ToLowerInvariant();
+
+    // No permitir '@' en nombres para evitar ambigüedad
+    // al iniciar sesión por nombre de usuario o email.
+    if (nombre.Length < 3 || nombre.Length > 100 ||
+        !Regex.IsMatch(nombre, @"^[\p{L}\p{N}._-]+$"))
+    {
+        return Results.BadRequest(new
+        {
+            mensaje = "El nombre de usuario debe tener entre 3 y 100 caracteres y solo puede contener letras, números, puntos, guiones y guiones bajos."
+        });
+    }
+
+    if (email.Length > 255 || !new EmailAddressAttribute().IsValid(email))
+    {
+        return Results.BadRequest(new
+        {
+            mensaje = "Introduce un email válido (máximo 255 caracteres)."
+        });
+    }
+
+    if (solicitud.Password.Length != 6)
+    {
+        return Results.BadRequest(new
+        {
+            mensaje = "La contraseña debe tener exactamente 6 caracteres."
+        });
+    }
+
+    try
+    {
+        if (await usuarios.ExisteNombreUsuarioAsync(nombre))
+        {
+            return Results.Conflict(new
+            {
+                mensaje = "El nombre de usuario ya está registrado."
+            });
+        }
+
+        if (await usuarios.ExisteEmailAsync(email))
+        {
+            return Results.Conflict(new
+            {
+                mensaje = "El email ya está registrado."
+            });
+        }
+
+        var usuario = new Usuario
+        {
+            NombreUsuario = nombre,
+            Email = email,
+            Activo = true
+        };
+
+        usuario.PasswordHash = hasher.HashPassword(
+            usuario, solicitud.Password);
+
+        long id = await usuarios.RegistrarUsuarioAsync(usuario);
+
+        // Nunca devolver la contraseña ni su hash.
+        return Results.Created($"/api/usuarios/{id}", new
+        {
+            id,
+            nombreUsuario = nombre,
+            email,
+            mensaje = "Usuario registrado correctamente."
+        });
+    }
+    catch (MySqlException ex) when (ex.Number == 1062)
+    {
+        // Por concurrencia, la base de datos es quien
+        // garantiza finalmente la unicidad.
+        return Results.Conflict(new
+        {
+            mensaje = "El nombre de usuario o el email ya existe."
+        });
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("[USUARIOS] Error al registrar: " + ex);
+        return Results.Problem(
+            "No se pudo registrar el usuario.", statusCode: 500);
+    }
+});
+
+// ==========================================
+// USUARIOS - COMPROBAR CREDENCIALES
+// ==========================================
+
+app.MapPost("/api/usuarios/login", async (
+    LoginUsuarioSolicitud solicitud,
+    RepositorioUsuariosMySql usuarios,
+    IPasswordHasher<Usuario> hasher,
+    HttpContext httpContext) =>
+{
+    if (solicitud is null ||
+        string.IsNullOrWhiteSpace(solicitud.Identificador) ||
+        string.IsNullOrEmpty(solicitud.Password))
+    {
+        return Results.BadRequest(new
+        {
+            mensaje = "Indica tu usuario o email y contraseña."
+        });
+    }
+
+    try
+    {
+        var usuario = await usuarios.ObtenerPorLoginAsync(
+            solicitud.Identificador.Trim());
+
+        // Mensaje idéntico para no revelar qué usuarios existen.
+        if (usuario is null || !usuario.Activo)
+        {
+            return Results.Unauthorized();
+        }
+
+        PasswordVerificationResult verificacion =
+            hasher.VerifyHashedPassword(
+                usuario, usuario.PasswordHash, solicitud.Password);
+
+        if (verificacion == PasswordVerificationResult.Failed)
+        {
+            return Results.Unauthorized();
+        }
+
+        // Crear cookie de sesión para el usuario autenticado.
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
+            new(ClaimTypes.Name, usuario.NombreUsuario),
+            new(ClaimTypes.Email, usuario.Email)
+        };
+
+        var identidad = new ClaimsIdentity(
+            claims,
+            CookieAuthenticationDefaults.AuthenticationScheme);
+
+        await httpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identidad));
+
+        return Results.Ok(new
+        {
+            mensaje = "Sesión iniciada correctamente.",
+            usuario = new
+            {
+                usuario.Id,
+                usuario.NombreUsuario,
+                usuario.Email,
+                usuario.Activo
+            }
+        });
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("[USUARIOS] Error al iniciar sesión: " + ex);
+        return Results.Problem(
+            "No se pudo comprobar el inicio de sesión.", statusCode: 500);
+    }
+});
+
+// ==========================================
+// USUARIOS - SESIÓN ACTUAL
+// ==========================================
+
+app.MapGet("/api/usuarios/actual", (HttpContext context) =>
+{
+    var usuario = context.User;
+
+    return Results.Ok(new
+    {
+        id = usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value,
+        nombreUsuario = usuario.Identity?.Name,
+        email = usuario.FindFirst(ClaimTypes.Email)?.Value,
+        autenticado = usuario.Identity?.IsAuthenticated == true
+    });
+}).RequireAuthorization();
+
+// ==========================================
+// USUARIOS - CERRAR SESIÓN
+// ==========================================
+
+app.MapPost("/api/usuarios/logout", async (HttpContext context) =>
+{
+    await context.SignOutAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme);
+
+    return Results.Ok(new
+    {
+        mensaje = "Sesión cerrada correctamente."
+    });
+}).RequireAuthorization();
+
+// ==========================================
 // CHATBOT LEGO - LM STUDIO
 // ==========================================
 
@@ -603,3 +885,10 @@ app.MapPost("/api/chat/preguntar", async (
 app.Run();
 
 public record PreguntaChat(string Pregunta);
+
+// Modelos de entrada para la API de usuarios.
+public record RegistroUsuarioSolicitud(
+    string NombreUsuario, string Email, string Password);
+
+public record LoginUsuarioSolicitud(
+    string Identificador, string Password);
