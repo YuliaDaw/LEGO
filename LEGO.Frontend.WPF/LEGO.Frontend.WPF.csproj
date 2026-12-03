@@ -1,15 +1,20 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-  </PropertyGroup>
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UseWPF>true</UseWPF>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\LEGO.Modelo\LEGO.Modelo.csproj" />
-  </ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\LEGO.Modelo\LEGO.Modelo.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Remove="Assets\lego-logo.png" />
+		<Resource Include="Assets\lego-logo.png" />
+	</ItemGroup>
 
 </Project>

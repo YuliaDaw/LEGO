@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Identity;
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
+using LEGO.Backend.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,49 +49,72 @@ builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>
 
 
 // ==========================================
-// AUTENTICACIÓN Y SESIONES DE USUARIO
+// AUTENTICACIÓN JWT (CONSOLA Y WPF)
 // ==========================================
+// Variable necesaria: LEGO_JWT_KEY (clave aleatoria en Base64, >=32 bytes).
+// No se guarda ningún secreto en el código ni en el repositorio.
+string? jwtKeyBase64 = Environment.GetEnvironmentVariable("LEGO_JWT_KEY");
+if (string.IsNullOrWhiteSpace(jwtKeyBase64))
+    throw new InvalidOperationException(
+        "Falta LEGO_JWT_KEY. Configura una clave JWT segura en Base64.");
 
-builder.Services
-    .AddAuthentication(
-        CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
+byte[] jwtKey;
+try { jwtKey = Convert.FromBase64String(jwtKeyBase64); }
+catch (FormatException ex)
+{
+    throw new InvalidOperationException("LEGO_JWT_KEY debe contener Base64 válido.", ex);
+}
+if (jwtKey.Length < 32)
+    throw new InvalidOperationException("LEGO_JWT_KEY debe tener al menos 32 bytes aleatorios.");
+
+const string jwtIssuer = "LEGO.Backend";
+const string jwtAudience = "LEGO.Clientes";
+var signingKey = new SymmetricSecurityKey(jwtKey);
+
+builder.Services.AddSingleton(new JwtTokenService(signingKey, jwtIssuer, jwtAudience));
+builder.Services.AddSingleton<JwtRevocationService>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        options.Cookie.Name = "LEGOExplorer.Auth";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-
-        // Duración de la sesión: 8 horas
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-
-        // Renovar la sesión mientras se utiliza
-        options.SlidingExpiration = true;
-
-        // La aplicación local usa HTTP.
-        // En producción se exigirá HTTPS.
-        options.Cookie.SecurePolicy =
-            CookieSecurePolicy.SameAsRequest;
-
-        // Devolver 401/403 en lugar de redirigir
-        options.Events.OnRedirectToLogin = context =>
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
         {
-            context.Response.StatusCode =
-                StatusCodes.Status401Unauthorized;
-
-            return Task.CompletedTask;
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = signingKey,
+            RequireSignedTokens = true,
+            RequireExpirationTime = true,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = JwtTokenService.ClaimNombre
         };
-
-        options.Events.OnRedirectToAccessDenied = context =>
+        // El logout invalida la sesión incluso antes de la expiración.
+        options.Events = new JwtBearerEvents
         {
-            context.Response.StatusCode =
-                StatusCodes.Status403Forbidden;
-
-            return Task.CompletedTask;
+            OnTokenValidated = context =>
+            {
+                string? jti = context.Principal?.FindFirst("jti")?.Value;
+                var revocados = context.HttpContext.RequestServices
+                    .GetRequiredService<JwtRevocationService>();
+                if (string.IsNullOrEmpty(jti) || revocados.EstaRevocado(jti))
+                    context.Fail("Token revocado o sin identificador.");
+                return Task.CompletedTask;
+            }
         };
     });
 
-builder.Services.AddAuthorization();
-
+// Política de respaldo: cualquier endpoint es privado salvo AllowAnonymous explícito.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder(
+        JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .Build();
+});
 
 // ==========================================
 // CHATBOT - LM STUDIO
@@ -119,22 +144,24 @@ app.MapGet("/", () =>
         Version = "1.1",
         RegistrosPorPagina = 24
     });
-});
+}).AllowAnonymous();
 
 // ==========================================
 // API REST - PAGINACIÓN Y FILTROS
-// ORIGEN: MYSQL
+// ORIGEN: MYSQL (por defecto) O CSV (origen=csv)
 // ==========================================
 
 app.MapGet("/api/sets/pagina", async (
     RepositorioLegoMySql repo,
+    RepositorioLego repoCsv,
     int pagina = 1,
     int tamano = 24,
     string? buscar = null,
     int? anio = null,
     int? idTema = null,
     int? minPiezas = null,
-    int? maxPiezas = null) =>
+    int? maxPiezas = null,
+    string? origen = null) =>
 {
     // Validar paginación
     if (pagina < 1 || tamano < 1 || tamano > 100)
@@ -166,11 +193,14 @@ app.MapGet("/api/sets/pagina", async (
     }
 
     // ======================================
-    // OBTENER SETS DESDE MYSQL
+    // OBTENER SETS DEL ORIGEN SELECCIONADO
+    // No afecta a otros usuarios ni a las operaciones de gestión MySQL.
     // ======================================
 
-    IEnumerable<SetLego> consulta =
-        await repo.ObtenerSetsAsync();
+    bool usarCsv = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase);
+    IEnumerable<SetLego> consulta = usarCsv
+        ? repoCsv.ObtenerSets()
+        : await repo.ObtenerSetsAsync();
 
     // ======================================
     // FILTRO POR NOMBRE O NÚMERO
@@ -253,20 +283,25 @@ app.MapGet("/api/sets/pagina", async (
         totalPaginas,
         tieneAnterior = pagina > 1,
         tieneSiguiente = pagina < totalPaginas,
+        origen = usarCsv ? "csv" : "mysql",
         resultados
     });
 });
 
 // ==========================================
 // API REST - DETALLE COMPLETO
-// ORIGEN: MYSQL
+// ORIGEN: MYSQL O CSV SEGÚN QUERY STRING
 // ==========================================
 
 app.MapGet("/api/sets/detalle/{numero}",
-    async (string numero, RepositorioLegoMySql repo) =>
+    async (string numero, RepositorioLegoMySql repo,
+        RepositorioLego repoCsv, string? origen = null) =>
     {
-        var set =
-            await repo.ObtenerSetPorNumeroAsync(numero);
+        bool usarCsv = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase);
+        var set = usarCsv
+            ? repoCsv.ObtenerSets().FirstOrDefault(s =>
+                string.Equals(s.NumeroSet, numero, StringComparison.OrdinalIgnoreCase))
+            : await repo.ObtenerSetPorNumeroAsync(numero);
 
         if (set == null)
         {
@@ -276,8 +311,10 @@ app.MapGet("/api/sets/detalle/{numero}",
             });
         }
 
-        // Obtener temática real desde MySQL
-        var temas = await repo.ObtenerTemasAsync();
+        // Obtener temática del mismo origen que el set.
+        var temas = usarCsv
+            ? repoCsv.ObtenerTemas()
+            : await repo.ObtenerTemasAsync();
 
         var tema = temas.FirstOrDefault(
             t => t.IdTema == set.IdTema);
@@ -315,9 +352,11 @@ app.MapGet("/api/sets/detalle/{numero}",
 // ==========================================
 
 app.MapGet("/api/sets",
-    async (RepositorioLegoMySql repo) =>
+    async (RepositorioLegoMySql repo, RepositorioLego repoCsv, string? origen = null) =>
     {
-        var sets = await repo.ObtenerSetsAsync();
+        var sets = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase)
+            ? repoCsv.ObtenerSets()
+            : await repo.ObtenerSetsAsync();
 
         return Results.Ok(sets);
     });
@@ -328,11 +367,13 @@ app.MapGet("/api/sets",
 
 app.MapGet("/api/sets/{numero}",
     async (
-        string numero,
-        RepositorioLegoMySql repo) =>
+        string numero, RepositorioLegoMySql repo,
+        RepositorioLego repoCsv, string? origen = null) =>
     {
-        var set =
-            await repo.ObtenerSetPorNumeroAsync(numero);
+        var set = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase)
+            ? repoCsv.ObtenerSets().FirstOrDefault(s =>
+                string.Equals(s.NumeroSet, numero, StringComparison.OrdinalIgnoreCase))
+            : await repo.ObtenerSetPorNumeroAsync(numero);
 
         return set == null
             ? Results.NotFound(new
@@ -348,9 +389,11 @@ app.MapGet("/api/sets/{numero}",
 // ==========================================
 
 app.MapGet("/api/temas",
-    async (RepositorioLegoMySql repo) =>
+    async (RepositorioLegoMySql repo, RepositorioLego repoCsv, string? origen = null) =>
     {
-        var temas = await repo.ObtenerTemasAsync();
+        var temas = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase)
+            ? repoCsv.ObtenerTemas()
+            : await repo.ObtenerTemasAsync();
 
         return Results.Ok(temas);
     });
@@ -362,12 +405,15 @@ app.MapGet("/api/temas",
 
 app.MapGet("/api/sets/buscar/{texto}",
     async (
-        string texto,
-        RepositorioLegoMySql repo) =>
+        string texto, RepositorioLegoMySql repo,
+        RepositorioLego repoCsv, string? origen = null) =>
     {
         // Mantener búsqueda y máximo 50 resultados
+        var sets = string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase)
+            ? repoCsv.ObtenerSets()
+            : await repo.ObtenerSetsAsync();
         var resultados =
-            (await repo.ObtenerSetsAsync())
+            sets
             .Where(s => s.Nombre.Contains(
                 texto,
                 StringComparison.OrdinalIgnoreCase))
@@ -382,10 +428,12 @@ app.MapGet("/api/sets/buscar/{texto}",
 // ==========================================
 
 app.MapGet("/todos",
-    async (RepositorioLegoMySql repo) =>
+    async (RepositorioLegoMySql repo, RepositorioLego repoCsv, string? origen = null) =>
     {
         return Results.Ok(
-            await repo.ObtenerSetsAsync());
+            string.Equals(origen, "csv", StringComparison.OrdinalIgnoreCase)
+                ? repoCsv.ObtenerSets()
+                : await repo.ObtenerSetsAsync());
     });
 
 // ==========================================
@@ -605,6 +653,129 @@ app.MapGet("/api/mysql/sets/filtrar", async (
 
 
 // ==========================================
+// GESTIÓN DE SETS - COMPATIBILIDAD DE RUTA CSRF
+// Con autenticación Bearer no se necesita CSRF.
+// La ruta se conserva para identificar a clientes aún no migrados.
+// ==========================================
+
+app.MapGet("/api/sets/gestionar/csrf", () =>
+    Results.Ok(new { token = (string?)null, mensaje = "Bearer JWT no requiere token CSRF." }))
+    .RequireAuthorization();
+
+// ==========================================
+// GESTIÓN DE SETS - AÑADIR
+// ==========================================
+
+app.MapPost("/api/sets/gestionar", async (
+    GestionSetSolicitud solicitud,
+    RepositorioLegoMySql repo) =>
+{
+    string? error = ValidarSetGestion(solicitud);
+    if (error != null)
+        return Results.BadRequest(new { mensaje = error });
+
+    var set = ConvertirSetGestion(solicitud);
+
+    try
+    {
+        await repo.CrearSetAsync(set);
+        return Results.Created(
+            $"/api/sets/detalle/{Uri.EscapeDataString(set.NumeroSet)}",
+            new { mensaje = "Set creado correctamente.", set });
+    }
+    catch (MySqlException ex) when (ex.Number == 1062)
+    {
+        return Results.Conflict(new { mensaje = "Ya existe un set con esa referencia." });
+    }
+    catch (MySqlException ex) when (ex.Number == 1452)
+    {
+        return Results.BadRequest(new { mensaje = "La temática indicada no existe." });
+    }
+    catch (MySqlException ex) when (ex.Number == 1406)
+    {
+        return Results.BadRequest(new { mensaje = "Alguno de los campos supera la longitud admitida en MySQL." });
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("[SETS] Error al crear: " + ex);
+        return Results.Problem("No se pudo crear el set.", statusCode: 500);
+    }
+}).RequireAuthorization();
+
+// ==========================================
+// GESTIÓN DE SETS - EDITAR
+// La referencia forma parte de la identidad
+// del registro y no se modifica.
+// ==========================================
+
+app.MapPut("/api/sets/gestionar/{numero}", async (
+    string numero,
+    GestionSetSolicitud solicitud,
+    RepositorioLegoMySql repo) =>
+{
+    string? error = ValidarSetGestion(solicitud);
+    if (error != null)
+        return Results.BadRequest(new { mensaje = error });
+
+    if (!string.Equals(numero, solicitud.NumeroSet.Trim(), StringComparison.Ordinal))
+        return Results.BadRequest(new { mensaje = "La referencia del set no se puede modificar." });
+
+    var set = ConvertirSetGestion(solicitud);
+
+    try
+    {
+        bool actualizado = await repo.ActualizarSetAsync(numero, set);
+        if (!actualizado)
+            return Results.NotFound(new { mensaje = "El set no existe." });
+
+        return Results.Ok(new { mensaje = "Set actualizado correctamente.", set });
+    }
+    catch (MySqlException ex) when (ex.Number == 1452)
+    {
+        return Results.BadRequest(new { mensaje = "La temática indicada no existe." });
+    }
+    catch (MySqlException ex) when (ex.Number == 1406)
+    {
+        return Results.BadRequest(new { mensaje = "Alguno de los campos supera la longitud admitida en MySQL." });
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("[SETS] Error al actualizar: " + ex);
+        return Results.Problem("No se pudo actualizar el set.", statusCode: 500);
+    }
+}).RequireAuthorization();
+
+// ==========================================
+// GESTIÓN DE SETS - ELIMINAR
+// ==========================================
+
+app.MapDelete("/api/sets/gestionar/{numero}", async (
+    string numero,
+    RepositorioLegoMySql repo) =>
+{
+    if (string.IsNullOrWhiteSpace(numero))
+        return Results.BadRequest(new { mensaje = "Indica la referencia del set." });
+
+    try
+    {
+        bool eliminado = await repo.EliminarSetAsync(numero);
+        if (!eliminado)
+            return Results.NotFound(new { mensaje = "El set no existe." });
+
+        return Results.Ok(new { mensaje = "Set eliminado correctamente.", referencia = numero });
+    }
+    catch (MySqlException ex) when (ex.Number == 1451)
+    {
+        return Results.Conflict(new { mensaje = "No se puede eliminar el set porque tiene registros asociados." });
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine("[SETS] Error al eliminar: " + ex);
+        return Results.Problem("No se pudo eliminar el set.", statusCode: 500);
+    }
+}).RequireAuthorization();
+
+// ==========================================
 // USUARIOS - REGISTRO
 // ==========================================
 
@@ -708,7 +879,7 @@ app.MapPost("/api/usuarios/registro", async (
         return Results.Problem(
             "No se pudo registrar el usuario.", statusCode: 500);
     }
-});
+}).AllowAnonymous();
 
 // ==========================================
 // USUARIOS - COMPROBAR CREDENCIALES
@@ -718,7 +889,7 @@ app.MapPost("/api/usuarios/login", async (
     LoginUsuarioSolicitud solicitud,
     RepositorioUsuariosMySql usuarios,
     IPasswordHasher<Usuario> hasher,
-    HttpContext httpContext) =>
+    JwtTokenService tokens) =>
 {
     if (solicitud is null ||
         string.IsNullOrWhiteSpace(solicitud.Identificador) ||
@@ -750,25 +921,14 @@ app.MapPost("/api/usuarios/login", async (
             return Results.Unauthorized();
         }
 
-        // Crear cookie de sesión para el usuario autenticado.
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
-            new(ClaimTypes.Name, usuario.NombreUsuario),
-            new(ClaimTypes.Email, usuario.Email)
-        };
-
-        var identidad = new ClaimsIdentity(
-            claims,
-            CookieAuthenticationDefaults.AuthenticationScheme);
-
-        await httpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identidad));
-
+        // Se crea un token firmado para consola y WPF.
+        var token = tokens.CrearToken(usuario);
         return Results.Ok(new
         {
             mensaje = "Sesión iniciada correctamente.",
+            token = token.Token,
+            tokenType = "Bearer",
+            expiresAtUtc = token.ExpiresAtUtc,
             usuario = new
             {
                 usuario.Id,
@@ -784,7 +944,7 @@ app.MapPost("/api/usuarios/login", async (
         return Results.Problem(
             "No se pudo comprobar el inicio de sesión.", statusCode: 500);
     }
-});
+}).AllowAnonymous();
 
 // ==========================================
 // USUARIOS - SESIÓN ACTUAL
@@ -796,9 +956,9 @@ app.MapGet("/api/usuarios/actual", (HttpContext context) =>
 
     return Results.Ok(new
     {
-        id = usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value,
+        id = usuario.FindFirst(JwtTokenService.ClaimId)?.Value,
         nombreUsuario = usuario.Identity?.Name,
-        email = usuario.FindFirst(ClaimTypes.Email)?.Value,
+        email = usuario.FindFirst(JwtTokenService.ClaimEmail)?.Value,
         autenticado = usuario.Identity?.IsAuthenticated == true
     });
 }).RequireAuthorization();
@@ -807,15 +967,16 @@ app.MapGet("/api/usuarios/actual", (HttpContext context) =>
 // USUARIOS - CERRAR SESIÓN
 // ==========================================
 
-app.MapPost("/api/usuarios/logout", async (HttpContext context) =>
+app.MapPost("/api/usuarios/logout", (
+    HttpContext context, JwtRevocationService revocados) =>
 {
-    await context.SignOutAsync(
-        CookieAuthenticationDefaults.AuthenticationScheme);
+    string? jti = context.User.FindFirst("jti")?.Value;
+    long? exp = long.TryParse(context.User.FindFirst("exp")?.Value,
+        out long expValor) ? expValor : null;
+    if (!string.IsNullOrWhiteSpace(jti) && exp.HasValue)
+        revocados.Revocar(jti, DateTimeOffset.FromUnixTimeSeconds(exp.Value));
 
-    return Results.Ok(new
-    {
-        mensaje = "Sesión cerrada correctamente."
-    });
+    return Results.Ok(new { mensaje = "Sesión cerrada correctamente." });
 }).RequireAuthorization();
 
 // ==========================================
@@ -879,6 +1040,56 @@ app.MapPost("/api/chat/preguntar", async (
 });
 
 // ==========================================
+// VALIDACIÓN DE LOS DATOS DE GESTIÓN
+// ==========================================
+
+static string? ValidarSetGestion(GestionSetSolicitud? set)
+{
+    if (set is null)
+        return "Los datos del set son obligatorios.";
+
+    if (string.IsNullOrWhiteSpace(set.NumeroSet) || set.NumeroSet.Length > 50)
+        return "La referencia es obligatoria y no debe superar 50 caracteres.";
+
+    if (string.IsNullOrWhiteSpace(set.Nombre) || set.Nombre.Length > 255)
+        return "El nombre es obligatorio y no debe superar 255 caracteres.";
+
+    if (set.Anio < 1900 || set.Anio > 2100)
+        return "Indica un año válido entre 1900 y 2100.";
+
+    if (set.IdTema <= 0)
+        return "Debes indicar una temática válida.";
+
+    if (set.NumeroPiezas < 0)
+        return "El número de piezas no puede ser negativo.";
+
+    if (!string.IsNullOrWhiteSpace(set.ImagenUrl))
+    {
+        if (set.ImagenUrl.Length > 2000 ||
+            !Uri.TryCreate(set.ImagenUrl, UriKind.Absolute, out var imagen) ||
+            imagen.Scheme != Uri.UriSchemeHttps)
+        {
+            return "La imagen debe ser una URL HTTPS válida (máximo 2000 caracteres).";
+        }
+    }
+
+    return null;
+}
+
+static SetLego ConvertirSetGestion(GestionSetSolicitud solicitud)
+{
+    return new SetLego
+    {
+        NumeroSet = solicitud.NumeroSet.Trim(),
+        Nombre = solicitud.Nombre.Trim(),
+        Anio = solicitud.Anio,
+        IdTema = solicitud.IdTema,
+        NumeroPiezas = solicitud.NumeroPiezas,
+        ImagenUrl = solicitud.ImagenUrl?.Trim() ?? ""
+    };
+}
+
+// ==========================================
 // INICIAR SERVIDOR
 // ==========================================
 
@@ -892,3 +1103,11 @@ public record RegistroUsuarioSolicitud(
 
 public record LoginUsuarioSolicitud(
     string Identificador, string Password);
+// Datos de entrada para creación y edición.
+public record GestionSetSolicitud(
+    string NumeroSet,
+    string Nombre,
+    int Anio,
+    int IdTema,
+    int NumeroPiezas,
+    string? ImagenUrl);

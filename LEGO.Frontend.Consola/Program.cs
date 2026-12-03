@@ -1,26 +1,10 @@
-﻿
-using LEGO.Repositorio;
+﻿using LEGO.Frontend.Consola;
 
-Console.WriteLine("=== LEGO EXPLORER ===");
-
-var repositorio = new RepositorioLego();
-
+// El menú pregunta si se desea consultar CSV (S) o MySQL (N).
+// Permite cambiar el origen durante la ejecución sin modificar los datos.
 try
 {
-    var sets = repositorio.ObtenerSets();
-    var temas = repositorio.ObtenerTemas();
-
-    Console.WriteLine($"Total de sets: {sets.Count}");
-    Console.WriteLine($"Total de temáticas: {temas.Count}");
-
-    Console.WriteLine("\nPrimeros 5 sets:");
-
-    foreach (var set in sets.Take(5))
-    {
-        Console.WriteLine(
-            $"{set.NumeroSet} - {set.Nombre} " +
-            $"({set.Anio}) - {set.NumeroPiezas} piezas");
-    }
+    await SelectorOrigenConsola.EjecutarAsync();
 }
 catch (Exception ex)
 {

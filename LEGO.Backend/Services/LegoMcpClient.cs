@@ -1,5 +1,4 @@
-﻿
-using ModelContextProtocol.Client;
+﻿using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using System.Diagnostics;
 
@@ -152,7 +151,7 @@ public class LegoMcpClient : IAsyncDisposable
         string nombreHerramienta,
         Dictionary<string, object?> argumentos)
     {
-        // Solo se permiten nuestras seis herramientas.
+        // Solo se permiten nuestras siete herramientas.
         string[] herramientasPermitidas =
         {
             "buscar_sets_lego",
@@ -160,7 +159,8 @@ public class LegoMcpClient : IAsyncDisposable
             "obtener_temas_lego",
             "buscar_sets_por_anio",
             "buscar_sets_por_tema",
-            "estadisticas_lego"
+            "estadisticas_lego",
+            "consultar_sets_lego"
         };
 
         if (!herramientasPermitidas.Contains(

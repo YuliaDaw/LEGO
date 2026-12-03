@@ -16,11 +16,13 @@
 
         <!-- ESTILOS GLOBALES: todos los botones con esquinas redondeadas -->
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#E5E9F0"/>
-            <Setter Property="Foreground" Value="#172033"/>
-            <Setter Property="BorderBrush" Value="#CAD2DE"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Background" Value="#FFDA00"/>
+            <Setter Property="Foreground" Value="#111111"/>
+            <Setter Property="BorderBrush" Value="#111111"/>
+            <Setter Property="BorderThickness" Value="3"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="14,7"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -29,7 +31,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
+                                CornerRadius="11"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter ContentSource="Content"
                                               RecognizesAccessKey="True"
@@ -58,8 +60,8 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#172033"/>
-            <Setter Property="BorderBrush" Value="#B9C2D1"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#222222"/>
+            <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
@@ -68,10 +70,11 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="8"
-                                Padding="{TemplateBinding Padding}"
                                 SnapsToDevicePixels="True">
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Focusable="False"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center"
                                           HorizontalScrollBarVisibility="Hidden"
                                           VerticalScrollBarVisibility="Hidden"/>
                         </Border>
@@ -103,10 +106,11 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="8"
-                                Padding="{TemplateBinding Padding}"
                                 SnapsToDevicePixels="True">
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Focusable="False"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center"
                                           HorizontalScrollBarVisibility="Hidden"
                                           VerticalScrollBarVisibility="Hidden"/>
                         </Border>
@@ -123,25 +127,67 @@
             </Setter>
         </Style>
 
-        <Style x:Key="BotonPrincipal"
-               TargetType="Button"
+        <Style x:Key="BotonPrincipal" TargetType="Button"
                BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#F4C430"/>
-            <Setter Property="Foreground" Value="#172033"/>
+            <Setter Property="Background" Value="#FFDA00"/>
+            <Setter Property="Foreground" Value="#111111"/>
+            <Setter Property="BorderBrush" Value="#111111"/>
+            <Setter Property="BorderThickness" Value="3"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Padding" Value="20,10"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Padding" Value="15,6"/>
         </Style>
 
-        <Style x:Key="BotonSecundario"
-               TargetType="Button"
+        <Style x:Key="BotonSecundario" TargetType="Button"
                BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#E5E9F0"/>
-            <Setter Property="Foreground" Value="#172033"/>
-            <Setter Property="Padding" Value="18,10"/>
+            <Setter Property="Background" Value="#FFDA00"/>
+            <Setter Property="Foreground" Value="#111111"/>
+            <Setter Property="BorderBrush" Value="#111111"/>
+            <Setter Property="BorderThickness" Value="3"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Padding" Value="15,6"/>
+        </Style>
+
+        <!-- Cierre común de los popups: icono vectorial sin recortes -->
+        <Style x:Key="BotonCerrarPopup" TargetType="Button"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="#555555"/>
+            <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="ToolTip" Value="Cerrar"/>
+            <Setter Property="AutomationProperties.Name" Value="Cerrar"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BordeCerrar" Background="{TemplateBinding Background}"
+                                CornerRadius="11" SnapsToDevicePixels="True">
+                            <Grid Width="16" Height="16"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M 2,2 L 14,14 M 14,2 L 2,14"
+                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="2.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BordeCerrar" Property="Background" Value="#707070"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BordeCerrar" Property="Background" Value="#444444"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="BordeCerrar" Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
     </Window.Resources>
@@ -150,91 +196,53 @@
     <Grid>
         <DockPanel LastChildFill="True">
 
-            <!-- CABECERA -->
-            <Border DockPanel.Dock="Top"
-                Background="#172033"
-                Padding="25,18">
-
+            <!-- CABECERA LEGO: amarillo, logo y nombre EXPLORER -->
+            <Border DockPanel.Dock="Top" Background="#FFDA00" Padding="24,12"
+                    BorderBrush="#111111" BorderThickness="0,0,0,3">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-
-                    <StackPanel>
-                        <!-- Logotipo amarillo de ladrillo LEGO junto al nombre -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid Width="50" Height="46" Margin="0,0,12,0">
-                                <!-- Tetones del ladrillo -->
-                                <Border Width="13" Height="9"
-                                        HorizontalAlignment="Left" VerticalAlignment="Top"
-                                        Margin="8,1,0,0" CornerRadius="3,3,0,0"
-                                        Background="#F4C430"/>
-                                <Border Width="13" Height="9"
-                                        HorizontalAlignment="Right" VerticalAlignment="Top"
-                                        Margin="0,1,8,0" CornerRadius="3,3,0,0"
-                                        Background="#F4C430"/>
-                                <!-- Cuerpo amarillo y detalles oscuros -->
-                                <Border Margin="2,9,2,2" CornerRadius="6"
-                                        Background="#F4C430"
-                                        BorderBrush="#D9A900" BorderThickness="1">
-                                    <Grid>
-                                        <Ellipse Width="7" Height="7" Fill="#172033"
-                                                 HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                 Margin="11,0,0,0"/>
-                                        <Ellipse Width="7" Height="7" Fill="#172033"
-                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                 Margin="0,0,11,0"/>
-                                        <Border Width="13" Height="3" CornerRadius="2"
-                                                Background="#172033"
-                                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                Margin="0,0,0,8"/>
-                                    </Grid>
-                                </Border>
-                            </Grid>
-                            <TextBlock Text="LEGO EXPLORER"
-                                       FontSize="30" FontWeight="Bold"
-                                       Foreground="#F4C430"
-                                       VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Text="Catálogo de sets LEGO"
-                                   FontSize="14" Foreground="White"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <!-- Imagen incluida en Assets/lego-logo.png -->
+                        <Image Width="76"
+                               Height="76"
+                               Stretch="Uniform"
+                               Source="pack://application:,,,/Assets/lego-logo.png"
+                               Margin="0,0,15,0"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <!-- Tipografía redondeada; no requiere instalar fuentes -->
+                        <TextBlock Text="EXPLORER" FontSize="29"
+                                   FontFamily="Arial Rounded MT Bold,Arial"
+                                   FontWeight="Black" FontStyle="Italic"
+                                   Foreground="White" VerticalAlignment="Center">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="Black" BlurRadius="0"
+                                                  Direction="0" ShadowDepth="3" Opacity="1"/>
+                            </TextBlock.Effect>
+                        </TextBlock>
                     </StackPanel>
-
-                    <StackPanel
-                    Grid.Column="1"
-                    VerticalAlignment="Center">
-
-                        <!-- ACCESO DE USUARIOS: se conservan los controles existentes -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10">
-                            <TextBlock x:Name="TxtUsuarioConectado"
-                                       Text="Invitado"
-                                       Foreground="White"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,12,0"/>
-                            <Button x:Name="BtnLogin"
-                                    Content="INICIAR SESIÓN"
-                                    Style="{StaticResource BotonSecundario}"
-                                    Margin="0,0,8,0"
-                                    Click="BtnAbrirLogin_Click"/>
-                            <Button x:Name="BtnRegistro"
-                                    Content="REGISTRARSE"
-                                    Style="{StaticResource BotonPrincipal}"
-                                    Click="BtnAbrirRegistro_Click"/>
-                            <Button x:Name="BtnLogout"
-                                    Content="CERRAR SESIÓN"
-                                    Style="{StaticResource BotonSecundario}"
-                                    Visibility="Collapsed"
-                                    Click="BtnCerrarSesion_Click"/>
-                        </StackPanel>
-
-                        <TextBlock
-                        Text="24 sets por página"
-                        Foreground="White"
-                        FontSize="12"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <!-- Saludo es texto, nunca un botón -->
+                        <TextBlock x:Name="TxtUsuarioConectado" Text="Sin sesión"
+                                   Foreground="#111111" FontWeight="Bold"
+                                   FontSize="16" VerticalAlignment="Center"
+                                   Margin="0,0,16,0"/>
+                        <Button x:Name="BtnLogin" Content="INICIAR SESIÓN"
+                                Height="38" Style="{StaticResource BotonSecundario}"
+                                Margin="0,0,8,0" Click="BtnAbrirLogin_Click"/>
+                        <Button x:Name="BtnRegistro" Content="REGISTRARSE"
+                                Height="38" Style="{StaticResource BotonPrincipal}"
+                                Margin="0,0,8,0" Click="BtnAbrirRegistro_Click"/>
+                        <Button x:Name="BtnLogout" Content="CERRAR SESIÓN"
+                                Height="38" Style="{StaticResource BotonSecundario}"
+                                Visibility="Collapsed" Click="BtnCerrarSesion_Click"/>
                     </StackPanel>
                 </Grid>
-
             </Border>
 
             <!-- BUSCADOR Y FILTROS -->
@@ -249,14 +257,17 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <TextBox
                         x:Name="TxtBuscar"
                         Grid.Column="0"
-                        Height="42"
+                        Height="44"
                         FontSize="15"
-                        Padding="12,8"
+                        Padding="12,4"
+                        Foreground="#172033"
+                        CaretBrush="#172033"
                         VerticalContentAlignment="Center"
                         ToolTip="Buscar por nombre o referencia"
                         KeyDown="TxtBuscar_KeyDown"/>
@@ -274,6 +285,11 @@
                         Style="{StaticResource BotonSecundario}"
                         Margin="10,0,0,0"
                         Click="BtnTodos_Click"/>
+                        <Button x:Name="BtnGestionSets" Grid.Column="3"
+                                Content="GESTIONAR SETS"
+                                Style="{StaticResource BotonPrincipal}"
+                                Margin="10,0,0,0" Visibility="Collapsed"
+                                Click="BtnAbrirGestion_Click"/>
                     </Grid>
 
                     <StackPanel
@@ -289,7 +305,7 @@
                         <TextBox
                         x:Name="TxtAnio"
                         Width="90"
-                        Height="32"
+                        Height="44"
                         Padding="8,2"
                         Margin="10,0,20,0"
                         VerticalContentAlignment="Center"/>
@@ -302,7 +318,7 @@
                         <TextBox
                         x:Name="TxtMinPiezas"
                         Width="110"
-                        Height="32"
+                        Height="44"
                         Padding="8,2"
                         Margin="10,0,20,0"
                         VerticalContentAlignment="Center"/>
@@ -311,6 +327,18 @@
                         Content="APLICAR FILTROS"
                         Style="{StaticResource BotonSecundario}"
                         Click="BtnBuscar_Click"/>
+
+                        <!-- Origen de datos de este cliente: desmarcado = MySQL -->
+                        <CheckBox x:Name="ChkCsv"
+                                  Content="CSV"
+                                  IsChecked="False"
+                                  Margin="20,0,0,0"
+                                  VerticalAlignment="Center"
+                                  Foreground="#172033"
+                                  FontWeight="SemiBold"
+                                  ToolTip="Marcado: dataset CSV. Desmarcado: MySQL."
+                                  Checked="ChkCsv_Changed"
+                                  Unchecked="ChkCsv_Changed"/>
 
                     </StackPanel>
 
@@ -486,10 +514,10 @@
                 Width="170"
                 Height="54"
                 Margin="0,0,35,86"
-                Background="#F4C430"
-                Foreground="#172033"
-                BorderBrush="#D9A900"
-                BorderThickness="1"
+                Background="#E60012"
+                Foreground="White"
+                BorderBrush="#111111"
+                BorderThickness="3"
                 Cursor="Hand"
                 ToolTip="Abrir Lego Bot"
                 Click="BtnAbrirChat_Click"
@@ -515,10 +543,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BordeBot" Property="Background" Value="#FFDA47"/>
+                            <Setter TargetName="BordeBot" Property="Background" Value="#D0000C"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="BordeBot" Property="Background" Value="#E5B320"/>
+                            <Setter TargetName="BordeBot" Property="Background" Value="#B80000"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -542,7 +570,7 @@
                             Margin="0,5,0,0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Top"
-                            Background="#FFE36B"
+                            Background="#FFDA00"
                             BorderBrush="#172033"
                             BorderThickness="2"
                             CornerRadius="4">
@@ -560,6 +588,7 @@
                     </Border>
                 </Grid>
                 <TextBlock Text="Lego Bot"
+                           Foreground="White"
                            VerticalAlignment="Center"
                            FontWeight="Bold"
                            FontSize="15"/>
@@ -592,7 +621,7 @@
 
                     <!-- CABECERA -->
                     <Border Grid.Row="0"
-                    Background="#172033"
+                    Background="#383838"
                     CornerRadius="15,15,0,0"
                     Padding="30,22">
 
@@ -605,7 +634,7 @@
                             <StackPanel>
                                 <TextBlock
                             Text="LEGO EXPLORER / DETALLE DEL SET"
-                            Foreground="#F4C430"
+                            Foreground="White"
                             FontSize="12"
                             FontWeight="Bold"/>
 
@@ -626,15 +655,8 @@
                             </StackPanel>
 
                             <Button Grid.Column="1"
-                            Content="✕"
-                            Width="38"
-                            Height="38"
-                            FontSize="18"
-                            Foreground="White"
-                            Background="#344054"
-                            BorderThickness="0"
-                            Cursor="Hand"
-                            Click="CerrarDetalle_Click"/>
+                                    Style="{StaticResource BotonCerrarPopup}"
+                                    Click="CerrarDetalle_Click"/>
                         </Grid>
                     </Border>
 
@@ -829,21 +851,11 @@
                             <Button
                         Content="CERRAR"
                         Padding="22,11"
-                        Margin="0,0,12,0"
                         Background="#E5E9F0"
                         BorderThickness="0"
                         Cursor="Hand"
                         Click="CerrarDetalle_Click"/>
 
-                            <Button
-                        Content="VER EN REBRICKABLE ↗"
-                        Padding="22,11"
-                        Background="#F4C430"
-                        Foreground="#172033"
-                        FontWeight="Bold"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        Click="AbrirRebrickable_Click"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -876,7 +888,7 @@
 
                     <!-- Cabecera -->
                     <Border Grid.Row="0"
-                            Background="#172033"
+                            Background="#383838"
                             CornerRadius="15,15,0,0"
                             Padding="22,18">
                         <Grid>
@@ -886,7 +898,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="Asistente Lego IA"
-                                           Foreground="#F4C430"
+                                           Foreground="White"
                                            FontSize="22"
                                            FontWeight="Bold"/>
                                 <TextBlock Text="Consulta el catálogo LEGO con inteligencia artificial"
@@ -895,14 +907,7 @@
                                            Margin="0,5,0,0"/>
                             </StackPanel>
                             <Button Grid.Column="1"
-                                    Content="✕"
-                                    Width="38"
-                                    Height="38"
-                                    FontSize="18"
-                                    Foreground="White"
-                                    Background="#344054"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
+                                    Style="{StaticResource BotonCerrarPopup}"
                                     Click="BtnCerrarChat_Click"/>
                         </Grid>
                     </Border>
@@ -958,7 +963,7 @@
         <Grid x:Name="OverlayAutenticacion"
               Visibility="Collapsed"
               Background="#B9000000"
-              Panel.ZIndex="120">
+              Panel.ZIndex="200">
             <Border Width="460"
                     MaxWidth="460"
                     MaxHeight="700"
@@ -972,7 +977,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Background="#172033"
+                    <Border Grid.Row="0" Background="#383838"
                             CornerRadius="15,15,0,0" Padding="22,18">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -983,14 +988,10 @@
                                        Text="Iniciar sesión"
                                        FontSize="22"
                                        FontWeight="Bold"
-                                       Foreground="#F4C430"
+                                       Foreground="White"
                                        VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Content="✕"
-                                    Width="38" Height="38"
-                                    Background="#344054"
-                                    Foreground="White"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
+                            <Button Grid.Column="1" Visibility="Collapsed"
+                                    Style="{StaticResource BotonCerrarPopup}"
                                     Click="BtnCerrarAutenticacion_Click"/>
                         </Grid>
                     </Border>
@@ -1042,6 +1043,127 @@
                                        TextWrapping="Wrap"
                                        Foreground="#A12622"
                                        Margin="0,15,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+        <!-- GESTIÓN DE SETS: solo se abre desde una sesión autenticada -->
+        <Grid x:Name="OverlayGestion"
+              Visibility="Collapsed"
+              Background="#B9000000"
+              Panel.ZIndex="130">
+            <Border Width="610"
+                    MaxWidth="610"
+                    MaxHeight="770"
+                    Margin="18"
+                    Background="White"
+                    CornerRadius="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Background="#383838" CornerRadius="15,15,0,0"
+                            Padding="22,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="GESTIONAR SETS"
+                                           FontWeight="Bold" FontSize="22"
+                                           Foreground="White"/>
+                                <TextBlock Text="Administración del catálogo LEGO"
+                                           Foreground="White" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Style="{StaticResource BotonCerrarPopup}"
+                                    Click="BtnCerrarGestion_Click"/>
+                        </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="25,20,25,24">
+                            <UniformGrid Columns="3" Margin="0,0,0,18">
+                                <Button x:Name="BtnGestionCrear" Content="AÑADIR"
+                                        Style="{StaticResource BotonPrincipal}"
+                                        Margin="0,0,6,0"
+                                        Click="BtnGestionCrear_Click"/>
+                                <Button x:Name="BtnGestionEditar" Content="EDITAR"
+                                        Style="{StaticResource BotonSecundario}"
+                                        Margin="3,0,3,0"
+                                        Click="BtnGestionEditar_Click"/>
+                                <Button x:Name="BtnGestionEliminar" Content="ELIMINAR"
+                                        Style="{StaticResource BotonSecundario}"
+                                        Margin="6,0,0,0"
+                                        Click="BtnGestionEliminar_Click"/>
+                            </UniformGrid>
+                            <TextBlock x:Name="TxtGestionModo"
+                                       Text="Añadir un nuevo set"
+                                       FontWeight="Bold" FontSize="17"
+                                       Foreground="#172033" Margin="0,0,0,10"/>
+                            <TextBlock Text="Referencia del set"
+                                       FontWeight="SemiBold"/>
+                            <Grid Margin="0,6,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtGestionNumero" Grid.Column="0"
+                                         Height="44" Padding="10,5"
+                                         VerticalContentAlignment="Center"/>
+                                <Button x:Name="BtnGestionCargar" Grid.Column="1"
+                                        Content="CARGAR SET" Margin="10,0,0,0"
+                                        Style="{StaticResource BotonSecundario}"
+                                        Visibility="Collapsed"
+                                        Click="BtnGestionCargar_Click"/>
+                            </Grid>
+                            <StackPanel x:Name="PanelGestionDatos">
+                                <TextBlock Text="Nombre" FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtGestionNombre" Height="44"
+                                         Padding="10,5" Margin="0,6,0,14"
+                                         VerticalContentAlignment="Center"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="Año" FontWeight="SemiBold"/>
+                                        <TextBox x:Name="TxtGestionAnio" Height="44"
+                                                 Padding="10,5" Margin="0,6,0,14"
+                                                 VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <TextBlock Text="ID temática" FontWeight="SemiBold"/>
+                                        <TextBox x:Name="TxtGestionTema" Height="44"
+                                                 Padding="10,5" Margin="0,6,0,14"
+                                                 VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Número de piezas" FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtGestionPiezas" Height="44"
+                                         Padding="10,5" Margin="0,6,0,14"
+                                         VerticalContentAlignment="Center"/>
+                                <TextBlock Text="URL imagen HTTPS (opcional)"
+                                           FontWeight="SemiBold"/>
+                                <TextBox x:Name="TxtGestionImagen" Height="44"
+                                         Padding="10,5" Margin="0,6,0,10"
+                                         VerticalContentAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtGestionDetalle"
+                                       Text="" Foreground="#596579"
+                                       TextWrapping="Wrap" Margin="0,4,0,12"/>
+                            <Button x:Name="BtnGestionGuardar"
+                                    Content="AÑADIR SET"
+                                    Style="{StaticResource BotonPrincipal}"
+                                    Click="BtnGestionGuardar_Click"/>
+                            <TextBlock x:Name="TxtGestionMensaje"
+                                       TextWrapping="Wrap" Foreground="#A12622"
+                                       Margin="0,13,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

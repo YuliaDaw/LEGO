@@ -1,9 +1,10 @@
 ﻿
 using LEGO.Modelo;
-using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -17,7 +18,13 @@ public partial class MainWindow : Window
     private readonly HttpClient _httpClientUsuarios;
     private readonly HttpClientHandler _handlerUsuarios;
     private bool _autenticacionEnCurso;
+    private string? _jwtToken;
     private bool _chatEnviando = false;
+    // Gestión de sets: crear, editar o eliminar.
+    private string _modoGestion = "crear";
+    private bool _gestionEnCurso;
+    private string? _setGestionCargado;
+
 
     private const string ApiUrl = "http://localhost:5199";
     private const int TamanoPagina = 24;
@@ -31,9 +38,6 @@ public partial class MainWindow : Window
     private int? _minPiezas;
 
     private bool _cargando = false;
-
-    // Set seleccionado para el popup
-    private DetalleSetLego? _detalleActual;
 
     public MainWindow()
     {
@@ -53,20 +57,15 @@ public partial class MainWindow : Window
             Timeout = TimeSpan.FromMinutes(3)
         };
 
-        // Conserva la cookie de autenticación entre peticiones
-        // en la misma ejecución de WPF.
-        _handlerUsuarios = new HttpClientHandler
-        {
-            UseCookies = true,
-            CookieContainer = new CookieContainer()
-        };
+        // JWT Bearer: no usar cookies de autenticación ni antifalsificación.
+        _handlerUsuarios = new HttpClientHandler { UseCookies = false };
         _httpClientUsuarios = new HttpClient(_handlerUsuarios)
         {
             BaseAddress = new Uri(ApiUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
 
-        TxtEstado.Text = "Preparando catálogo LEGO...";
+        TxtEstado.Text = "Inicia sesión para consultar el catálogo LEGO.";
     }
 
     // ======================================
@@ -77,6 +76,74 @@ public partial class MainWindow : Window
         object sender,
         RoutedEventArgs e)
     {
+        // No cargar datos ni permitir acceso al catálogo sin JWT.
+        VolverAlLogin();
+    }
+
+    // ======================================
+    // SESIÓN JWT (COMPARTIDA POR CATÁLOGO, CHAT Y GESTIÓN)
+    // ======================================
+
+    private void ConfigurarToken(string? token)
+    {
+        _jwtToken = token;
+        foreach (var cliente in new[] { _httpClient, _httpClientChat, _httpClientUsuarios })
+        {
+            cliente.DefaultRequestHeaders.Authorization = string.IsNullOrWhiteSpace(token)
+                ? null
+                : new AuthenticationHeaderValue("Bearer", token);
+        }
+    }
+
+    private void VolverAlLogin(string? aviso = null)
+    {
+        ConfigurarToken(null);
+        TxtUsuarioConectado.Text = "Sin sesión";
+        BtnLogin.Visibility = Visibility.Visible;
+        BtnRegistro.Visibility = Visibility.Visible;
+        BtnLogout.Visibility = Visibility.Collapsed;
+        BtnGestionSets.Visibility = Visibility.Collapsed;
+        OverlayDetalle.Visibility = Visibility.Collapsed;
+        OverlayGestion.Visibility = Visibility.Collapsed;
+        OverlayChat.Visibility = Visibility.Collapsed;
+        ListaSets.ItemsSource = null;
+        _setGestionCargado = null;
+        _paginaActual = 1;
+        _totalPaginas = 0;
+        _totalRegistros = 0;
+        TxtResumen.Text = "Inicia sesión para ver los sets";
+        TxtPagina.Text = "Página 1";
+        TxtEstado.Text = "Autenticación obligatoria";
+        BtnAnterior.IsEnabled = false;
+        BtnSiguiente.IsEnabled = false;
+        TxtLoginIdentificador.Clear();
+        PwdLogin.Clear();
+        BtnAbrirLogin_Click(this, new RoutedEventArgs());
+        if (!string.IsNullOrWhiteSpace(aviso))
+            MostrarMensajeAutenticacion(aviso);
+    }
+
+    // Un 401 invalida la sesión local y obliga a autenticarse de nuevo.
+    private bool ComprobarAutorizacion(HttpResponseMessage respuesta)
+    {
+        if (respuesta.StatusCode != HttpStatusCode.Unauthorized)
+            return true;
+        VolverAlLogin("Tu sesión ha caducado o ya no es válida. Inicia sesión otra vez.");
+        return false;
+    }
+
+    // ======================================
+    // CAMBIAR ENTRE CSV Y MYSQL
+    // ======================================
+
+    private async void ChkCsv_Changed(object sender, RoutedEventArgs e)
+    {
+        // Checked/Unchecked puede dispararse durante InitializeComponent.
+        if (!IsLoaded || string.IsNullOrWhiteSpace(_jwtToken))
+            return;
+
+        // El catálogo CSV es de solo lectura; la gestión modifica MySQL.
+        BtnGestionSets.IsEnabled = ChkCsv.IsChecked != true;
         await CargarPaginaAsync(1);
     }
 
@@ -193,10 +260,12 @@ public partial class MainWindow : Window
 
     private async Task CargarPaginaAsync(int pagina)
     {
+        if (string.IsNullOrWhiteSpace(_jwtToken)) return;
         if (_cargando)
             return;
 
         _cargando = true;
+        ChkCsv.IsEnabled = false;
 
         BtnAnterior.IsEnabled = false;
         BtnSiguiente.IsEnabled = false;
@@ -205,9 +274,10 @@ public partial class MainWindow : Window
 
         try
         {
+            string origen = ChkCsv.IsChecked == true ? "csv" : "mysql";
             string url =
                 $"/api/sets/pagina?pagina={pagina}" +
-                $"&tamano={TamanoPagina}";
+                $"&tamano={TamanoPagina}&origen={origen}";
 
             if (!string.IsNullOrWhiteSpace(_busqueda))
             {
@@ -225,8 +295,10 @@ public partial class MainWindow : Window
                 url += $"&minPiezas={_minPiezas.Value}";
             }
 
-            var respuesta = await _httpClient
-                .GetFromJsonAsync<RespuestaPaginada>(url);
+            using var httpRespuesta = await _httpClient.GetAsync(url);
+            if (!ComprobarAutorizacion(httpRespuesta)) return;
+            httpRespuesta.EnsureSuccessStatusCode();
+            var respuesta = await httpRespuesta.Content.ReadFromJsonAsync<RespuestaPaginada>();
 
             if (respuesta == null)
             {
@@ -264,9 +336,10 @@ public partial class MainWindow : Window
                 $"Mostrando {inicio:N0}-{fin:N0} " +
                 $"de {_totalRegistros:N0} sets";
 
+            string nombreOrigen = origen == "csv" ? "CSV" : "MySQL";
             TxtEstado.Text = _totalRegistros == 0
-                ? "No se encontraron sets LEGO."
-                : $"Mostrando {mostrados} sets LEGO. " +
+                ? $"No se encontraron sets LEGO ({nombreOrigen})."
+                : $"Mostrando {mostrados} sets LEGO ({nombreOrigen}). " +
                   "Haz doble clic para ver el detalle.";
         }
         catch (Exception ex)
@@ -276,11 +349,12 @@ public partial class MainWindow : Window
         finally
         {
             _cargando = false;
+            ChkCsv.IsEnabled = !string.IsNullOrWhiteSpace(_jwtToken);
 
-            BtnAnterior.IsEnabled =
+            BtnAnterior.IsEnabled = !string.IsNullOrWhiteSpace(_jwtToken) &&
                 _paginaActual > 1;
 
-            BtnSiguiente.IsEnabled =
+            BtnSiguiente.IsEnabled = !string.IsNullOrWhiteSpace(_jwtToken) &&
                 _paginaActual < _totalPaginas;
         }
     }
@@ -304,9 +378,11 @@ public partial class MainWindow : Window
             string numero =
                 Uri.EscapeDataString(set.NumeroSet);
 
-            var detalle = await _httpClient
-                .GetFromJsonAsync<DetalleSetLego>(
-                    $"/api/sets/detalle/{numero}");
+            using var httpDetalle = await _httpClient.GetAsync(
+                $"/api/sets/detalle/{numero}?origen={(ChkCsv.IsChecked == true ? "csv" : "mysql")}");
+            if (!ComprobarAutorizacion(httpDetalle)) return;
+            httpDetalle.EnsureSuccessStatusCode();
+            var detalle = await httpDetalle.Content.ReadFromJsonAsync<DetalleSetLego>();
 
             if (detalle == null)
             {
@@ -324,8 +400,6 @@ public partial class MainWindow : Window
                 $"contiene {detalle.NumeroPiezas:N0} piezas. " +
                 "Los datos proceden del catálogo " +
                 "Rebrickable.";
-
-            _detalleActual = detalle;
 
             // Asociar los datos al popup
             OverlayDetalle.DataContext = detalle;
@@ -353,7 +427,6 @@ public partial class MainWindow : Window
         OverlayDetalle.Visibility = Visibility.Collapsed;
         OverlayDetalle.DataContext = null;
 
-        _detalleActual = null;
         ListaSets.SelectedItem = null;
     }
 
@@ -365,6 +438,14 @@ public partial class MainWindow : Window
         object sender,
         KeyEventArgs e)
     {
+        if (e.Key == Key.Escape &&
+            OverlayGestion.Visibility == Visibility.Visible)
+        {
+            BtnCerrarGestion_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape &&
             OverlayAutenticacion.Visibility == Visibility.Visible)
         {
@@ -389,52 +470,6 @@ public partial class MainWindow : Window
                 new RoutedEventArgs());
 
             e.Handled = true;
-        }
-    }
-
-    // ======================================
-    // ABRIR REBRICKABLE
-    // ======================================
-
-    private void AbrirRebrickable_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        if (_detalleActual == null)
-            return;
-
-        string url = _detalleActual.UrlRebrickable;
-
-        if (!Uri.TryCreate(
-                url,
-                UriKind.Absolute,
-                out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps
-            || uri.Host != "rebrickable.com")
-        {
-            MessageBox.Show(
-                "El enlace de Rebrickable no es válido.",
-                "LEGO Explorer");
-
-            return;
-        }
-
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = uri.AbsoluteUri,
-                UseShellExecute = true
-            });
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                "No se pudo abrir Rebrickable.\n\n" +
-                ex.Message,
-                "LEGO Explorer",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
         }
     }
 
@@ -485,6 +520,8 @@ public partial class MainWindow : Window
         if (_autenticacionEnCurso)
             return;
 
+        // Sin JWT no se puede ocultar la pantalla de acceso.
+        if (string.IsNullOrWhiteSpace(_jwtToken)) return;
         OverlayAutenticacion.Visibility = Visibility.Collapsed;
         PwdLogin.Clear();
         PwdRegistro.Clear();
@@ -528,18 +565,22 @@ public partial class MainWindow : Window
             var datos = await respuesta.Content
                 .ReadFromJsonAsync<RespuestaLoginUsuario>();
 
-            if (datos?.Usuario == null)
-                throw new InvalidOperationException("El Backend no devolvió el usuario.");
+            if (datos?.Usuario == null || string.IsNullOrWhiteSpace(datos.Token))
+                throw new InvalidOperationException("El Backend no devolvió el token JWT o el usuario.");
 
+            ConfigurarToken(datos.Token);
             TxtUsuarioConectado.Text = $"Hola, {datos.Usuario.NombreUsuario.ToUpperInvariant()}";
             BtnLogin.Visibility = Visibility.Collapsed;
             BtnRegistro.Visibility = Visibility.Collapsed;
             BtnLogout.Visibility = Visibility.Visible;
+            BtnGestionSets.Visibility = Visibility.Visible;
+            BtnGestionSets.IsEnabled = ChkCsv.IsChecked != true;
             MostrarMensajeAutenticacion("");
             OverlayAutenticacion.Visibility = Visibility.Collapsed;
             PwdLogin.Clear();
             PwdRegistro.Clear();
             PwdRegistroConfirmacion.Clear();
+            await CargarPaginaAsync(1);
         }
         catch (Exception ex)
         {
@@ -594,12 +635,18 @@ public partial class MainWindow : Window
                 return;
             }
 
+            // Preparar el login con el usuario recién registrado
             TxtLoginIdentificador.Text = nombreUsuario;
+
+            // Limpiar todos los campos del registro
             TxtRegistroUsuario.Clear();
             TxtRegistroEmail.Clear();
             PwdLogin.Clear();
             PwdRegistro.Clear();
             PwdRegistroConfirmacion.Clear();
+
+            // Limpiar la contraseña del login
+            PwdLogin.Clear();
             PanelRegistro.Visibility = Visibility.Collapsed;
             PanelLogin.Visibility = Visibility.Visible;
             TxtTituloAutenticacion.Text = "Iniciar sesión";
@@ -619,26 +666,30 @@ public partial class MainWindow : Window
 
     private async void BtnCerrarSesion_Click(object sender, RoutedEventArgs e)
     {
+        if (string.IsNullOrWhiteSpace(_jwtToken))
+        {
+            VolverAlLogin();
+            return;
+        }
         BtnLogout.IsEnabled = false;
-
         try
         {
+            // Revocar token JWT en el Backend antes de descartarlo.
             using var respuesta = await _httpClientUsuarios.PostAsync(
                 "/api/usuarios/logout", null);
-            respuesta.EnsureSuccessStatusCode();
-
-            TxtUsuarioConectado.Text = "Invitado";
-            BtnLogin.Visibility = Visibility.Visible;
-            BtnRegistro.Visibility = Visibility.Visible;
-            BtnLogout.Visibility = Visibility.Collapsed;
+            if (!respuesta.IsSuccessStatusCode && respuesta.StatusCode != HttpStatusCode.Unauthorized)
+                MessageBox.Show(await LeerErrorUsuariosAsync(respuesta),
+                    "LEGO Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
-            MessageBox.Show("No se pudo cerrar sesión: " + ex.Message,
+            MessageBox.Show("No se pudo confirmar el cierre de sesión en el servidor: " + ex.Message,
                 "LEGO Explorer", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
+            // La sesión local siempre termina, aunque haya un error de red.
+            VolverAlLogin();
             BtnLogout.IsEnabled = true;
         }
     }
@@ -663,12 +714,257 @@ public partial class MainWindow : Window
     }
 
     // ======================================
+    // GESTIÓN DE SETS (requiere sesión activa)
+    // ======================================
+
+    private void BtnAbrirGestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_jwtToken))
+            return;
+
+        OverlayGestion.Visibility = Visibility.Visible;
+        SeleccionarModoGestion("crear");
+    }
+
+    private void BtnCerrarGestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gestionEnCurso)
+            return;
+
+        OverlayGestion.Visibility = Visibility.Collapsed;
+        LimpiarGestion();
+    }
+
+    private void BtnGestionCrear_Click(object sender, RoutedEventArgs e)
+        => SeleccionarModoGestion("crear");
+
+    private void BtnGestionEditar_Click(object sender, RoutedEventArgs e)
+        => SeleccionarModoGestion("editar");
+
+    private void BtnGestionEliminar_Click(object sender, RoutedEventArgs e)
+        => SeleccionarModoGestion("eliminar");
+
+    private void LimpiarGestion()
+    {
+        _setGestionCargado = null;
+        TxtGestionNumero.Clear();
+        TxtGestionNombre.Clear();
+        TxtGestionAnio.Clear();
+        TxtGestionTema.Clear();
+        TxtGestionPiezas.Clear();
+        TxtGestionImagen.Clear();
+        TxtGestionDetalle.Text = "";
+        MostrarMensajeGestion("");
+    }
+
+    private void SeleccionarModoGestion(string modo)
+    {
+        if (_gestionEnCurso)
+            return;
+
+        _modoGestion = modo;
+        LimpiarGestion();
+        bool crear = modo == "crear";
+        bool editar = modo == "editar";
+        bool eliminar = modo == "eliminar";
+
+        TxtGestionModo.Text = crear ? "Añadir un nuevo set"
+            : editar ? "Editar un set existente" : "Eliminar un set existente";
+        BtnGestionCargar.Visibility = crear ? Visibility.Collapsed : Visibility.Visible;
+        PanelGestionDatos.Visibility = eliminar ? Visibility.Collapsed : Visibility.Visible;
+        BtnGestionGuardar.Content = crear ? "AÑADIR SET"
+            : editar ? "GUARDAR CAMBIOS" : "ELIMINAR SET";
+        BtnGestionGuardar.IsEnabled = crear;
+        BtnGestionCrear.IsEnabled = !crear;
+        BtnGestionEditar.IsEnabled = !editar;
+        BtnGestionEliminar.IsEnabled = !eliminar;
+        TxtGestionNumero.IsReadOnly = false;
+        TxtGestionNombre.IsReadOnly = false;
+        TxtGestionAnio.IsReadOnly = false;
+        TxtGestionTema.IsReadOnly = false;
+        TxtGestionPiezas.IsReadOnly = false;
+        TxtGestionImagen.IsReadOnly = false;
+        TxtGestionNumero.Focus();
+    }
+
+    private void MostrarMensajeGestion(string mensaje, bool exito = false)
+    {
+        TxtGestionMensaje.Text = mensaje;
+        TxtGestionMensaje.Foreground = exito
+            ? System.Windows.Media.Brushes.ForestGreen
+            : System.Windows.Media.Brushes.Firebrick;
+    }
+
+    private async void BtnGestionCargar_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gestionEnCurso)
+            return;
+
+        string numero = TxtGestionNumero.Text.Trim();
+        if (string.IsNullOrEmpty(numero))
+        {
+            MostrarMensajeGestion("Introduce la referencia del set que quieres consultar.");
+            return;
+        }
+
+        _gestionEnCurso = true;
+        BtnGestionCargar.IsEnabled = false;
+        BtnGestionGuardar.IsEnabled = false;
+        _setGestionCargado = null;
+        MostrarMensajeGestion("");
+        TxtGestionDetalle.Text = "Buscando set...";
+        try
+        {
+            // Consulta privada con JWT; gestión siempre sobre MySQL.
+            using var respuesta = await _httpClientUsuarios.GetAsync(
+                "/api/sets/" + Uri.EscapeDataString(numero));
+            if (!ComprobarAutorizacion(respuesta)) return;
+            if (respuesta.StatusCode == HttpStatusCode.NotFound)
+            {
+                TxtGestionDetalle.Text = "";
+                MostrarMensajeGestion("No existe un set con esa referencia.");
+                return;
+            }
+            respuesta.EnsureSuccessStatusCode();
+
+            var set = await respuesta.Content.ReadFromJsonAsync<SetLego>();
+            if (set == null)
+                throw new InvalidOperationException("No se pudo leer el set.");
+
+            _setGestionCargado = set.NumeroSet;
+            TxtGestionNumero.Text = set.NumeroSet;
+            TxtGestionNumero.IsReadOnly = true;
+            TxtGestionNombre.Text = set.Nombre;
+            TxtGestionAnio.Text = set.Anio.ToString();
+            TxtGestionTema.Text = set.IdTema.ToString();
+            TxtGestionPiezas.Text = set.NumeroPiezas.ToString();
+            TxtGestionImagen.Text = set.ImagenUrl ?? "";
+            TxtGestionDetalle.Text = $"Set encontrado: {set.Nombre} ({set.NumeroSet}). " +
+                (_modoGestion == "eliminar" ? "Confirma su eliminación." : "Puedes editar sus datos.");
+            BtnGestionGuardar.IsEnabled = true;
+        }
+        catch (Exception ex)
+        {
+            TxtGestionDetalle.Text = "";
+            MostrarMensajeGestion("No se pudo consultar el set: " + ex.Message);
+        }
+        finally
+        {
+            _gestionEnCurso = false;
+            BtnGestionCargar.IsEnabled = true;
+        }
+    }
+
+    private async void BtnGestionGuardar_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gestionEnCurso)
+            return;
+
+        string numero = TxtGestionNumero.Text.Trim();
+        bool crear = _modoGestion == "crear";
+        bool editar = _modoGestion == "editar";
+        bool eliminar = _modoGestion == "eliminar";
+
+        if (string.IsNullOrEmpty(numero))
+        {
+            MostrarMensajeGestion("La referencia es obligatoria.");
+            return;
+        }
+
+        if (!crear && _setGestionCargado != numero)
+        {
+            MostrarMensajeGestion("Primero debes cargar el set que quieres gestionar.");
+            return;
+        }
+
+        object? datos = null;
+        if (!eliminar)
+        {
+            if (string.IsNullOrWhiteSpace(TxtGestionNombre.Text) ||
+                !int.TryParse(TxtGestionAnio.Text, out int anio) ||
+                !int.TryParse(TxtGestionTema.Text, out int idTema) ||
+                !int.TryParse(TxtGestionPiezas.Text, out int piezas) ||
+                anio < 1900 || anio > 2100 || idTema <= 0 || piezas < 0)
+            {
+                MostrarMensajeGestion("Revisa el nombre, el año (1900-2100), la temática y las piezas.");
+                return;
+            }
+
+            string url = TxtGestionImagen.Text.Trim();
+            if (url.Length > 0 &&
+                (!Uri.TryCreate(url, UriKind.Absolute, out var imagen) ||
+                imagen.Scheme != Uri.UriSchemeHttps))
+            {
+                MostrarMensajeGestion("La imagen debe ser una URL HTTPS válida.");
+                return;
+            }
+
+            datos = new
+            {
+                numeroSet = numero,
+                nombre = TxtGestionNombre.Text.Trim(),
+                anio,
+                idTema,
+                numeroPiezas = piezas,
+                imagenUrl = url
+            };
+        }
+
+        if (eliminar && MessageBox.Show(
+            $"¿Eliminar DEFINITIVAMENTE el set '{TxtGestionNombre.Text}' ({numero})?",
+            "Confirmar eliminación", MessageBoxButton.YesNo,
+            MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        _gestionEnCurso = true;
+        BtnGestionGuardar.IsEnabled = false;
+        MostrarMensajeGestion("");
+        try
+        {
+            // JWT Bearer no requiere token CSRF.
+            string ruta = "/api/sets/gestionar" +
+                (crear ? "" : "/" + Uri.EscapeDataString(numero));
+            using var peticion = new HttpRequestMessage(
+                crear ? HttpMethod.Post : editar ? HttpMethod.Put : HttpMethod.Delete,
+                ruta);
+            if (datos != null)
+                peticion.Content = JsonContent.Create(datos);
+
+            using var respuesta = await _httpClientUsuarios.SendAsync(peticion);
+            if (!ComprobarAutorizacion(respuesta)) return;
+            if (!respuesta.IsSuccessStatusCode)
+            {
+                MostrarMensajeGestion(await LeerErrorUsuariosAsync(respuesta));
+                return;
+            }
+
+            string mensaje = crear ? "Set añadido correctamente."
+                : editar ? "Set actualizado correctamente." : "Set eliminado correctamente.";
+            LimpiarGestion();
+            MostrarMensajeGestion(mensaje, exito: true);
+            BtnGestionGuardar.IsEnabled = crear;
+            await CargarPaginaAsync(_paginaActual);
+        }
+        catch (Exception ex)
+        {
+            MostrarMensajeGestion("No se pudo guardar la operación: " + ex.Message);
+        }
+        finally
+        {
+            _gestionEnCurso = false;
+            if (crear)
+                BtnGestionGuardar.IsEnabled = true;
+        }
+    }
+
+    // ======================================
     // ASISTENTE LEGO IA
     // ======================================
 
     private void BtnAbrirChat_Click(
         object sender, RoutedEventArgs e)
     {
+        if (string.IsNullOrWhiteSpace(_jwtToken)) { VolverAlLogin(); return; }
         OverlayChat.Visibility = Visibility.Visible;
         TxtPreguntaChat.Focus();
         ScrollChat.ScrollToEnd();
@@ -698,7 +994,7 @@ public partial class MainWindow : Window
 
     private async Task EnviarPreguntaChatAsync()
     {
-        if (_chatEnviando)
+        if (_chatEnviando || string.IsNullOrWhiteSpace(_jwtToken))
             return;
 
         string pregunta = TxtPreguntaChat.Text.Trim();
@@ -718,6 +1014,7 @@ public partial class MainWindow : Window
             using var respuesta = await _httpClientChat.PostAsJsonAsync(
                 "/api/chat/preguntar", new { pregunta });
 
+            if (!ComprobarAutorizacion(respuesta)) return;
             respuesta.EnsureSuccessStatusCode();
 
             var datos = await respuesta.Content
@@ -815,6 +1112,9 @@ public class RespuestaChat
 public class RespuestaLoginUsuario
 {
     public string Mensaje { get; set; } = "";
+    public string Token { get; set; } = "";
+    public string TokenType { get; set; } = "Bearer";
+    public DateTime? ExpiresAtUtc { get; set; }
     public UsuarioAutenticado? Usuario { get; set; }
 }
 
