@@ -568,7 +568,12 @@ namespace LEGO.Repositorio
 
             var condiciones = new List<string>();
             if (!string.IsNullOrWhiteSpace(nombre))
-                condiciones.Add("(nombre LIKE @nombre ESCAPE '!' OR numero_set LIKE @nombre ESCAPE '!')");
+                condiciones.Add(
+                    "(nombre LIKE @nombre ESCAPE '!' " +
+                    "OR numero_set LIKE @nombre ESCAPE '!' " +
+                    "OR EXISTS (SELECT 1 FROM temas t " +
+                    "WHERE t.id_tema = sets.id_tema " +
+                    "AND t.nombre LIKE @nombre ESCAPE '!'))");
             if (anio.HasValue) condiciones.Add("anio = @anio");
             if (numeroPiezas.HasValue) condiciones.Add("numero_piezas = @numeroPiezas");
             if (minPiezas.HasValue) condiciones.Add("numero_piezas >= @minPiezas");

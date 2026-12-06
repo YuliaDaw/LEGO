@@ -54,7 +54,8 @@ public class LegoChatService
             {
                 name = "buscar_sets_lego",
                 description =
-                    "Busca sets LEGO por nombre o texto. " +
+                    "Busca sets LEGO usando un texto libre en el nombre del set, " +
+                    "referencia O nombre de temática, en una sola búsqueda MySQL. " +
                     "Devuelve hasta 10 resultados reales.",
                 parameters = new
                 {
@@ -64,7 +65,7 @@ public class LegoChatService
                         nombre = new
                         {
                             type = "string",
-                            description = "Nombre o texto del set"
+                            description = "Texto de búsqueda libre para nombre de set, referencia o temática (no ID numérico)"
                         }
                     },
                     required = new[] { "nombre" }
@@ -106,8 +107,9 @@ public class LegoChatService
             {
                 name = "obtener_temas_lego",
                 description =
-                    "Devuelve todas las temáticas LEGO " +
-                    "almacenadas en MySQL.",
+                    "Lista todas las temáticas LEGO almacenadas en MySQL. " +
+                    "No usar para buscar sets por nombre o franquicia; " +
+                    "para eso utiliza consultar_sets_lego con nombre.",
                 parameters = new
                 {
                     type = "object",
@@ -151,8 +153,8 @@ public class LegoChatService
             {
                 name = "buscar_sets_por_tema",
                 description =
-                    "Busca hasta 20 sets LEGO " +
-                    "por identificador de temática.",
+                    "Busca hasta 20 sets LEGO por ID numérico de temática ya conocido. " +
+                    "No sirve para buscar un nombre de temática como Marvel o Technic.",
                 parameters = new
                 {
                     type = "object",
@@ -198,9 +200,11 @@ public class LegoChatService
             {
                 name = "consultar_sets_lego",
                 description =
-                    "Consulta datos reales de MySQL. Usa esta herramienta SIEMPRE que " +
-                    "te pidan buscar sets, contarlos, filtrarlos por piezas, año, nombre, " +
-                    "temática o clasificarlos. Puedes combinar filtros opcionales. " +
+                    "Consulta datos reales de MySQL. El parámetro nombre busca con OR " +
+                    "en el nombre del set, referencia o nombre de temática, en una sola consulta. " +
+                    "Utiliza esta herramienta para búsquedas de texto libre (Marvel, Shrek), " +
+                    "conteos, filtros combinados, años, piezas y ordenaciones. " +
+                    "No inventes idTema a partir de un nombre de temática. " +
                     "Si el usuario dice 0 piezas, usa numeroPiezas=0, NO nombre='0 piezas'. " +
                     "Para más de 500 piezas usa minPiezas=501. " +
                     "Para menos de 100 piezas usa maxPiezas=99. " +
@@ -211,7 +215,7 @@ public class LegoChatService
                     type = "object",
                     properties = new
                     {
-                        nombre = new { type = "string", description = "Texto de nombre o referencia; omitir cuando no corresponda" },
+                        nombre = new { type = "string", description = "Texto libre: nombre del set O referencia O nombre de temática. Omitir si no aplica" },
                         anio = new { type = "integer", description = "Año exacto de lanzamiento" },
                         numeroPiezas = new { type = "integer", description = "Número exacto de piezas; 0 es válido" },
                         minPiezas = new { type = "integer", description = "Piezas mínimas inclusive" },
@@ -238,7 +242,6 @@ public class LegoChatService
                 "La pregunta no puede estar vacía.");
         }
 
-
         // Toda consulta llega al LLM: él decide qué herramienta MCP utilizar
         // y qué filtros aplicar. No hay reglas por frase ni SQL generado por IA.
 
@@ -254,8 +257,22 @@ public class LegoChatService
                     "Cuando el usuario pida datos REALES del catálogo LEGO (sets, referencias, " +
                     "años, número de piezas, temáticas, filtros, conteos, máximos, mínimos), " +
                     "DEBES llamar una herramienta MCP antes de responder. " +
+                    "Eres tú, Qwen, quien razona y elige qué herramienta y argumentos usar. " +
+                    "En peticiones como 'dame Marvel', 'quiero ver sets de Shrek' o 'busca Technic', " +
+                    "usa consultar_sets_lego con nombre='Marvel', 'Shrek' o 'Technic'. " +
+                    "Ese único filtro consulta nombre del set O referencia O nombre de temática. " +
+                    "No hagas dos búsquedas sucesivas por tema y luego por nombre. " +
+                    "Utiliza buscar_sets_por_tema solo si sabes el ID numérico real. " +
+                    "No inventes un ID numérico a partir de un nombre o franquicia. " +
                     "Prefiere consultar_sets_lego para combinar filtros o contar resultados. " +
                     "Extrae valores numéricos de la pregunta y asígnalos al parámetro correcto: " +
+                    "Solo incluye los parámetros que el usuario haya solicitado. " +
+                    "No rellenes todos los parámetros con valores predeterminados. " +
+                    "Para filtros no solicitados, omite la propiedad o usa null, nunca 0. " +
+                    "EXCEPCIÓN: numeroPiezas=0 únicamente cuando el usuario solicite cero piezas. " +
+                    "Si el usuario pide exactamente 101 piezas, usa numeroPiezas=101 " +
+                    "sin minPiezas ni maxPiezas. " +
+                    "No inventes años, identificadores de temática ni criterios de ordenación. " +
                     "'0 piezas' => numeroPiezas=0 y nunca nombre='0 piezas'; " +
                     "'más de 500 piezas' => minPiezas=501; " +
                     "'menos de 100 piezas' => maxPiezas=99; " +
@@ -419,8 +436,45 @@ public class LegoChatService
                 {
                     var argumentos =
                         LeerArgumentos(argumentosJson);
-                    // Diagnóstico de parámetros generados por Qwen; no contiene credenciales.
-                    Console.WriteLine($"[CHAT LEGO] Argumentos MCP: {argumentosJson}");
+
+                    if (nombreHerramienta == "consultar_sets_lego")
+                    {
+                        // Los filtros opcionales numéricos no solicitados
+                        // pueden llegar como 0 desde modelos pequeños.
+                        foreach (string campo in new[] { "anio", "idTema" })
+                        {
+                            if (argumentos.TryGetValue(campo, out var valor) &&
+                                valor is int numero && numero == 0)
+                            {
+                                argumentos.Remove(campo);
+                            }
+                        }
+
+                        // Un 0 de numeroPiezas es válido cuando se piden cero piezas.
+                        // Si Qwen también envía un rango positivo y el usuario
+                        // NO ha solicitado cero piezas, ese 0 es un valor de relleno.
+                        bool usuarioPidioCeroPiezas = Regex.IsMatch(
+                            pregunta, @"\b(?:0|cero)\s+(?:de\s+)?piezas?\b",
+                            RegexOptions.IgnoreCase);
+
+                        bool tieneRangoPositivo =
+                            (argumentos.TryGetValue("minPiezas", out var minimo) &&
+                             minimo is int min && min > 0) ||
+                            (argumentos.TryGetValue("maxPiezas", out var maximo) &&
+                             maximo is int max && max > 0);
+
+                        if (!usuarioPidioCeroPiezas && tieneRangoPositivo &&
+                            argumentos.TryGetValue("numeroPiezas", out var piezas) &&
+                            piezas is int n && n == 0)
+                        {
+                            argumentos.Remove("numeroPiezas");
+                        }
+                    }
+
+                    // Diagnóstico de los argumentos originales y los que llegan a MCP.
+                    Console.WriteLine($"[CHAT LEGO] Argumentos MCP originales: {argumentosJson}");
+                    Console.WriteLine($"[CHAT LEGO] Argumentos MCP normalizados: " +
+                        JsonSerializer.Serialize(argumentos));
 
 
                     var relojMCP = Stopwatch.StartNew();
@@ -459,6 +513,22 @@ public class LegoChatService
                         return await ResponderSinResultadosCatalogoAsync(pregunta);
 
                     return FormatearConsultaDinamica(resultado);
+                }
+
+                // Mostrar directamente los resultados verificados de MySQL.
+                if (nombreHerramienta == "buscar_sets_lego")
+                {
+                    if (resultado.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
+                        return "No se pudo consultar MySQL mediante MCP. " + resultado;
+
+                    using var datosBusqueda = JsonDocument.Parse(argumentosJson);
+
+                    string nombreBuscado =
+                        datosBusqueda.RootElement.TryGetProperty("nombre", out var nombre)
+                        ? nombre.GetString() ?? ""
+                        : "";
+
+                    return FormatearSetsPorNombre(resultado, nombreBuscado);
                 }
 
                 // Limitar el texto recibido

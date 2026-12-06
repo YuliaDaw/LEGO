@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
-using LEGO.Backend.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -53,7 +52,7 @@ builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>
 // ==========================================
 // Variable necesaria: LEGO_JWT_KEY (clave aleatoria en Base64, >=32 bytes).
 // No se guarda ningún secreto en el código ni en el repositorio.
-string? jwtKeyBase64 = Environment.GetEnvironmentVariable("LEGO_JWT_KEY");
+/*string? jwtKeyBase64 = Environment.GetEnvironmentVariable("LEGO_JWT_KEY");
 if (string.IsNullOrWhiteSpace(jwtKeyBase64))
     throw new InvalidOperationException(
         "Falta LEGO_JWT_KEY. Configura una clave JWT segura en Base64.");
@@ -66,7 +65,42 @@ catch (FormatException ex)
 }
 if (jwtKey.Length < 32)
     throw new InvalidOperationException("LEGO_JWT_KEY debe tener al menos 32 bytes aleatorios.");
+*/
+// Clave JWT externa o, solo en Development, clave de pruebas.
+string? jwtKeyBase64 = Environment.GetEnvironmentVariable("LEGO_JWT_KEY");
 
+byte[] jwtKey;
+
+if (!string.IsNullOrWhiteSpace(jwtKeyBase64))
+{
+    try
+    {
+        jwtKey = Convert.FromBase64String(jwtKeyBase64);
+    }
+    catch (FormatException ex)
+    {
+        throw new InvalidOperationException(
+            "LEGO_JWT_KEY debe contener Base64 válido.", ex);
+    }
+}
+else if (builder.Environment.IsDevelopment())
+{
+    string claveDesarrollo = builder.Configuration["Jwt:Key"]
+        ?? throw new InvalidOperationException(
+            "Falta Jwt:Key en appsettings.Development.json.");
+
+    jwtKey = System.Text.Encoding.UTF8.GetBytes(claveDesarrollo);
+}
+else
+{
+    throw new InvalidOperationException(
+        "Falta LEGO_JWT_KEY.");
+}
+
+if (jwtKey.Length < 32)
+    throw new InvalidOperationException(
+        "La clave JWT debe tener al menos 32 bytes.");
+//fin meter clave
 const string jwtIssuer = "LEGO.Backend";
 const string jwtAudience = "LEGO.Clientes";
 var signingKey = new SymmetricSecurityKey(jwtKey);
@@ -1006,6 +1040,7 @@ app.MapPost("/api/chat/preguntar", async (
             pregunta = solicitud.Pregunta,
             respuesta,
             modelo = "qwen/qwen3-4b-2507",
+            //modelo = "qwen3-0.6b",
             origen = "LM Studio"
         });
     }

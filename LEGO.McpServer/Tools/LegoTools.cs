@@ -24,13 +24,13 @@ public class LegoTools
     // ==========================================
 
     [McpServerTool(Name = "buscar_sets_lego")]
-    [Description("Busca sets LEGO por nombre y devuelve hasta 10 resultados.")]
+    [Description("Busca por texto en el nombre del set, referencia O nombre de temática, en una sola consulta a MySQL. Devuelve hasta 10 resultados.")]
     public async Task<List<SetLego>> BuscarSets(
-        [Description("Nombre o texto que se quiere buscar")] string nombre)
+        [Description("Texto de búsqueda libre: Marvel, Shrek, Technic, etc.; no es un ID de temática")] string nombre)
     {
-        var sets = await _repositorio.ObtenerSetsAsync();
-        return sets.Where(s => s.Nombre.Contains(nombre, StringComparison.OrdinalIgnoreCase))
-            .Take(10).ToList();
+        var (resultados, _) = await _repositorio.ConsultarSetsDinamicosAsync(
+            nombre: nombre, limite: 10);
+        return resultados;
     }
 
     // ==========================================
@@ -50,7 +50,7 @@ public class LegoTools
     // ==========================================
 
     [McpServerTool(Name = "obtener_temas_lego")]
-    [Description("Devuelve todas las temáticas de LEGO.")]
+    [Description("Lista todas las temáticas de LEGO; no sirve para buscar sets por nombre o franquicia.")]
     public async Task<List<Tema>> ObtenerTemas()
     {
         return await _repositorio.ObtenerTemasAsync();
@@ -76,7 +76,7 @@ public class LegoTools
     [McpServerTool(Name = "buscar_sets_por_tema")]
     [Description("Busca sets LEGO por el identificador de una temática.")]
     public async Task<List<SetLego>> BuscarPorTema(
-        [Description("Identificador de la temática")] int idTema)
+        [Description("ID numérico de temática conocido y verificado, no se debe inventar a partir de un nombre")] int idTema)
     {
         var sets = await _repositorio.ObtenerSetsAsync();
         return sets.Where(s => s.IdTema == idTema).Take(20).ToList();
@@ -109,41 +109,24 @@ public class LegoTools
     // ==========================================
 
     [McpServerTool(Name = "consultar_sets_lego")]
-    [Description("Consulta sets LEGO reales de MySQL combinando filtros opcionales de nombre, año, piezas y temática. " +
-                 "Permite exactamente 0 piezas, rangos, ordenación y contar coincidencias. " +
-                 "Usa esta herramienta para buscar, filtrar, contar u ordenar sets del catálogo.")]
+    [Description("Consulta REAL en MySQL, con filtros, recuento y ordenación. " +
+                 "Cuando el usuario da un nombre libre (Marvel, Shrek, etc.), utiliza nombre: " +
+                 "busca por nombre de set O referencia O nombre de temática simultáneamente. " +
+                 "Combina ese OR con año/piezas mediante AND. " +
+                 "Usa idTema solo si ya conoces su ID numérico real, nunca lo inventes. " +
+                 "Permite 0 piezas, rangos y máximo 50 resultados.")]
     public async Task<object> ConsultarSets(
-        [Description("Texto en el nombre o referencia; null si no se filtra")] string? nombre = null,
+        [Description("Texto libre para buscar a la vez en nombre de set O referencia O nombre de temática; null sin filtro")] string? nombre = null,
         [Description("Año exacto de publicación; null para cualquier año")] int? anio = null,
         [Description("Número EXACTO de piezas (0 es válido); null para no filtrar exactamente")] int? numeroPiezas = null,
         [Description("Piezas mínimas inclusive; null sin mínimo")] int? minPiezas = null,
         [Description("Piezas máximas inclusive; null sin máximo")] int? maxPiezas = null,
         [Description("ID numérico de temática; null para cualquier tema")] int? idTema = null,
         [Description("Orden: numero, nombre, piezas_desc, piezas_asc, anio_desc, anio_asc")] string? ordenarPor = null,
-        [Description("Resultados máximos de 1 a 50; por defecto 20; omitir o null para usar 20")] int? limite = null)
+        [Description("Resultados máximos de 1 a 50; por defecto 20")] int limite = 20)
     {
-        try
-        {
-            // El modelo puede enviar limite=null explícitamente.
-            // La ausencia o null conservan el valor predeterminado de 20.
-            int limiteEfectivo = limite ?? 20;
-
-            Console.Error.WriteLine(
-                $"[MCP LEGO] consultar_sets_lego: nombre={nombre ?? "(sin filtro)"}, " +
-                $"anio={anio}, numeroPiezas={numeroPiezas}, minPiezas={minPiezas}, " +
-                $"maxPiezas={maxPiezas}, idTema={idTema}, " +
-                $"ordenarPor={ordenarPor ?? "numero"}, limite={limiteEfectivo}");
-
-            var (resultados, total) = await _repositorio.ConsultarSetsDinamicosAsync(
-                nombre, anio, numeroPiezas, minPiezas, maxPiezas, idTema,
-                ordenarPor, limiteEfectivo);
-            return new { total, resultados };
-        }
-        catch (Exception ex)
-        {
-            // MCP usa stdout para su protocolo: logs solo en stderr.
-            Console.Error.WriteLine("[MCP LEGO] ERROR consultar_sets_lego: " + ex);
-            throw;
-        }
+        var (resultados, total) = await _repositorio.ConsultarSetsDinamicosAsync(
+            nombre, anio, numeroPiezas, minPiezas, maxPiezas, idTema, ordenarPor, limite);
+        return new { total, resultados };
     }
 }
